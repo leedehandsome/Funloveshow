@@ -1,50 +1,39 @@
-# Love Show — complete booking website files
+# funloveshow
 
-This folder contains the website files to upload to the root of the `funloveshow` GitHub repository.
+A React + TypeScript application hosted on Cloudflare Workers, using Supabase Auth and PostgreSQL.
 
-## Included features
-- Existing Love Show design and colours retained.
-- Private consultation: USD $1,000.
-- Wife of the Week: 1 day $100; 3 days $250; 7 days $500; 1 month $5,000.
-- Country selector covering the ISO country list.
-- Payment choices: bank transfer, Dogecoin (DOGE), and BNB Smart Chain (BEP-20).
-- No customer email-address field.
-- Booking details and intended USD price saved to Supabase.
-- After a successful save, the visitor's device opens an email draft addressed to `leedehandsome@gmail.com`.
-- The visitor must review and press Send. The website does not send the email automatically and does not collect payment.
+## Before deployment
 
-## Before uploading
-1. Open `app.js`.
-2. Replace `PASTE_YOUR_EXISTING_SUPABASE_PROJECT_URL_HERE` with the Project URL from your existing Supabase project.
-3. Replace `PASTE_YOUR_EXISTING_SUPABASE_PUBLISHABLE_KEY_HERE` with the existing publishable/anon key.
-4. Use only the publishable/anon key. Never put a `service_role` key in `app.js` or GitHub.
+This is a production-oriented starter, but it is not ready to accept real bookings until you configure the secrets, verify email sending, and apply the database migration.
 
-## Supabase setup
-1. Open your existing Supabase project → SQL Editor.
-2. Paste all of `supabase-schema.sql` and run it once.
-3. This updates the existing `appointments` table so customer email is optional and adds country and payment method columns.
-4. The existing public insert policy is retained/created. Do not add a public read policy.
+1. Create a Supabase project (or use the existing one after backing it up).
+2. Run `supabase-schema.sql` in the Supabase SQL Editor.
+3. In Supabase Auth settings, set the Site URL and allowed redirect URLs to your real website domain.
+4. Set frontend build variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the project URL and publishable/anon key.
+5. Set the same `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `wrangler.toml`.
+6. Set Worker secrets:
+   - `npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY`
+   - `npx wrangler secret put RESEND_API_KEY`
+7. Configure a verified sender domain in Resend and change the `from` address in `functions/worker.ts`.
+8. Set `ADMIN_EMAIL` to the administrator's email. The current default is `leedehandsome@gmail.com`.
+9. Install and build: `npm install`, `npm run build`.
+10. Deploy: `npx wrangler deploy`.
 
-## GitHub upload
-Upload these four files to the root of your existing repository, replacing the old versions:
-- `index.html`
-- `styles.css`
-- `app.js`
-- `supabase-schema.sql`
+## Important security work before public launch
 
-Keep your existing `wrangler.jsonc` file in the repository. Do not delete it.
+- The SQL migration removes direct user updates and supplies a narrowly scoped `report_payment` RPC. Review it before launch and test with separate ordinary-user and admin accounts.
+- Replace the example admin email check with a dedicated server-side admin role table and verify admin membership by user ID; enable MFA.
+- Add rate limiting, CAPTCHA/abuse protection, audit logs and email verification enforcement.
+- Add payment instructions only after privately confirming the applicable bank or wallet details.
+- The currency selector uses the browser's supported ISO currency list and a public indicative USD exchange-rate feed. It does not mean every currency can be received as a payment. USD remains the accounting base.
+- The Resend sender domain must be verified. Email is not sent until configured.
+- User verification codes are single-use and expire after seven days. The code hash is stored in the database; plaintext is sent only to the admin notification email.
+- The current admin dashboard checks the configured admin email for UI visibility; server routes also check that email. For stronger security, use a dedicated admin role table and MFA.
 
-## Test
-After Cloudflare finishes deploying:
-1. Open the live website.
-2. Submit a test request using your own details.
-3. Confirm a row appears in Supabase → Table Editor → appointments.
-4. Confirm the device opens an email draft to `leedehandsome@gmail.com` with the selected service, country, payment method and exact USD price.
-5. Press Send in the email app to deliver the request.
+## Services
 
-## Important notes
-- The email draft opens only after Supabase confirms the booking was saved. If the visitor has no email app configured, they may need to choose/install an email app or copy the booking details another way.
-- `mailto:` does not guarantee that an email is sent. The visitor must press Send.
-- Bank transfer availability and crypto transfer networks vary by provider and country. You will send the relevant account/wallet details privately after reviewing each request.
-- Do not ask customers to transfer crypto until you have supplied and verified the correct wallet address and network.
-- This is a booking request system, not a payment processor. It does not verify or collect payments.
+Consultation and Wife of the Week are separate request types. Prices are USD base prices:
+- Consultation: $1,000
+- Wife of the Week: $100 / 1 day, $250 / 3 days, $500 / 7 days, $5,000 / 1 month.
+
+Payment methods shown: bank transfer, Dogecoin and BNB Smart Chain (BEP-20). Payments are manually checked by the administrator. The website does not itself transfer or collect money.
