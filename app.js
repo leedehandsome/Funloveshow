@@ -1,8 +1,8 @@
 // Love Show booking form.
 // Add your existing Supabase Project URL and publishable (anon) key below.
 // Never put a Supabase service_role key in this public file.
-const SUPABASE_URL = "PASTE_YOUR_EXISTING_SUPABASE_PROJECT_URL_HERE";
-const SUPABASE_ANON_KEY = "PASTE_YOUR_EXISTING_SUPABASE_PUBLISHABLE_KEY_HERE";
+const SUPABASE_URL = "https://otgtlssudfurlztxknos.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_j-chcbIYSmmNMPoFNgcNdA_RMW5k_xE";
 const NOTIFICATION_EMAIL = "leedehandsome@gmail.com";
 
 const dialog = document.querySelector("#request-dialog");
