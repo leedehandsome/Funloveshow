@@ -1,6 +1,6 @@
 // Love Show starter. Connect Supabase before collecting real submissions.
-const SUPABASE_URL = "";
-const SUPABASE_ANON_KEY = "";
+const SUPABASE_URL = "https://otgtlssudfurlztxknos.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_j-chcbIYSmmNMPoFNgcNdA_RMW5k_xE";
 
 const dialog = document.querySelector("#request-dialog");
 const form = document.querySelector("#request-form");
@@ -36,7 +36,6 @@ form.addEventListener("submit", async event => {
       headers: {
         "Content-Type": "application/json",
         "apikey": SUPABASE_ANON_KEY,
-        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
         "Prefer": "return=minimal"
       },
       body: JSON.stringify({
