@@ -52,7 +52,7 @@ async function submitBooking(e: React.FormEvent) {
   try {
     const result = await emailjs.send(
       "service_uipkkoi",
-      "template_iD_ucdzebp",
+      "template_ucdzebp",
       {
         full_name:
           fullName ||
