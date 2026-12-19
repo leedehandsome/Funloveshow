@@ -95,9 +95,10 @@ async function submitBooking(e: React.FormEvent) {
       "Email could not be sent. Please try again."
     )
   );
-} finally {
-  setBusy(false);
+  } finally {
+    setBusy(false);
   }
+}
   
  async function reportPayment(id:string){setBusy(true);try{const {error}=await supabase.rpc("report_payment",{p_booking_id:id});if(error)throw error;await loadData();flash("Payment report submitted. Please wait for manual verification.")}catch(e){fail(e)}finally{setBusy(false)}}
  async function verify(){setBusy(true);try{const d=await api("verify-ticket",session!.access_token,{booking_id:verifyBooking,code:ticket});flash(d.message||"Ticket verified.");setTicket("");await loadData()}catch(e){fail(e)}finally{setBusy(false)}}
