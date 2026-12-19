@@ -230,7 +230,73 @@ return <div className="app">
 
 {page==="dashboard"&&<section className="section page"><div className="dashboard-head"><div><div className="section-kicker">YOUR PRIVATE SPACE</div><h1 className="page-title">My <em>dashboard.</em></h1><p>{session?.user.email}</p></div><button className="secondary" onClick={()=>nav("booking")}>New request <ArrowRight/></button></div><div className="stats"><div><span>Total requests</span><b>{bookings.length}</b></div><div><span>Payments reported</span><b>{bookings.filter(b=>b.payment_status==="reported").length}</b></div><div><span>Payments completed</span><b>{bookings.filter(b=>b.payment_status==="completed").length}</b></div></div><div className="panel"><h2>Your bookings and applications</h2>{bookings.length===0?<p className="muted">No requests yet. Your journey starts with your first application.</p>:<div className="table-wrap"><table><thead><tr><th>Service</th><th>Submitted</th><th>Amount</th><th>Payment</th><th>Application</th><th>Action</th></tr></thead><tbody>{bookings.map(b=><tr key={b.id}><td>{b.request_type==="consultation"?"Consultation":"Wife of the Week"}</td><td>{new Date(b.created_at).toLocaleDateString()}</td><td>{money(b.display_amount||b.price_usd,b.currency||"USD")}</td><td><span className="status">{b.payment_status}</span></td><td>{b.status}</td><td>{b.payment_status==="not_paid"?<button className="small-btn" onClick={()=>reportPayment(b.id)}>Report payment</button>:<span>—</span>}</td></tr>)}</tbody></table></div>}</div><div className="panel verify-panel"><div><Ticket/><div><h3>Verify a payment ticket</h3><p>Enter the private code supplied by the administrator after payment is manually confirmed.</p></div></div><input value={verifyBooking} onChange={e=>setVerifyBooking(e.target.value)} placeholder="Booking reference (full ID)"/><input value={ticket} onChange={e=>setTicket(e.target.value)} placeholder="Ticket code"/><button className="primary" disabled={busy||!ticket||!verifyBooking} onClick={verify}>Verify ticket</button></div><div className="panel"><h2>Selected participants history</h2>{selectedHistory.length?selectedHistory.map(b=><p key={b.id}>{b.full_name} · {new Date(b.created_at).toLocaleDateString()}</p>):<p className="muted">Your selected history will appear here when applicable.</p>}</div></section>}
 
-{page==="admin"&&<section className="section page"><div className="section-kicker">RESTRICTED ACCESS</div><h1 className="page-title">Admin <em>control room.</em></h1>{!isAdmin?<p>Administrator access required.</p>:<><div className="stats"><div><span>All requests</span><b>{adminRows.length}</b></div><div><span>Awaiting payment review</span><b>{adminRows.filter(b=>b.payment_status==="reported").length}</b></div><div><span>Completed payments</span><b>{adminRows.filter(b=>b.payment_status==="completed").length}</b></div></div><div className="panel"><h2>Applications & bookings</h2><div className="table-wrap"><table><thead><tr><th>Applicant</th><th>Service</th><th>Price</th><th>Payment</th><th>Status</th><th>Admin actions</th></tr></thead><tbody>{adminRows.map(b=><tr key={b.id}><td>{b.full_name}<small>{b.tiktok_username}</small></td><td>{b.request_type}</td><td>{money(b.price_usd,"USD")}</td><td>{b.payment_status}</td><td>{b.status}</td><td className="actions">{b.payment_status==="reported"&&<button className="small-btn" onClick={()=>adminAction(b.id,"issue-ticket")}>Verify received & issue code</button>}{b.payment_status==="completed"&&b.request_type==="wife_week"&&<button className="small-btn" onClick={()=>adminAction(b.id,"select-participant")}>Mark selected</button>}</td></tr>)}</tbody></table></div></div></>}</section>}
+
+{page==="admin"&&<section className="section page">
+<div className="section-kicker">RESTRICTED ACCESS</div>
+<h1 className="page-title">Admin <em>control room.</em></h1>
+
+{!isAdmin?<p>Administrator access required.</p>:<>
+<div className="stats">
+<div><span>All requests</span><b>{adminRows.length}</b></div>
+<div><span>Awaiting payment review</span><b>{adminRows.filter(b=>b.payment_status==="reported").length}</b></div>
+<div><span>Completed payments</span><b>{adminRows.filter(b=>b.payment_status==="completed").length}</b></div>
+</div>
+
+<div className="panel">
+<h2>Applications & bookings</h2>
+
+<div className="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Applicant</th>
+<th>Booking code</th>
+<th>Service</th>
+<th>Duration</th>
+<th>Amount</th>
+<th>Payment</th>
+<th>Status</th>
+<th>Admin actions</th>
+</tr>
+</thead>
+
+<tbody>
+{adminRows.map(b=><tr key={b.id}>
+<td>
+{b.full_name}
+<small>{b.tiktok_username}</small>
+</td>
+
+<td>{b.booking_code||"Not available"}</td>
+
+<td>{b.request_type}</td>
+
+<td>{b.duration}</td>
+
+<td>{money(Number(b.display_amount||b.price_usd||0),b.currency||"USD")}</td>
+
+<td>{b.payment_status}</td>
+
+<td>{b.status}</td>
+
+<td className="actions">
+{b.payment_status==="reported"&&
+<button className="small-btn" onClick={()=>adminAction(b.id,"issue-ticket")}>
+Verify received & issue code
+</button>}
+
+{b.payment_status==="completed"&&b.request_type==="wife_week"&&
+<button className="small-btn" onClick={()=>adminAction(b.id,"select-participant")}>
+Mark selected
+</button>}
+</td>
+</tr>)}
+</tbody>
+</table>
+</div>
+</div>
+</>}
+</section>}
 
 <footer className="footer"><div className="brand"><span className="brand-mark"><Heart fill="currentColor"/></span><span>funlove<span className="brand-accent">show</span><small>CONNECTIONS IN THE SPOTLIGHT</small></span></div><p>Entertainment hosted on TikTok. Applications and bookings managed here.</p><div className="footer-bottom"><span>© {new Date().getFullYear()} funloveshow</span><span>Respect · Transparency · Entertainment</span></div></footer>
 </div>
