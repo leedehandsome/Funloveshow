@@ -173,7 +173,34 @@ async function submitBooking(e: React.FormEvent) {
  
 async function reportPayment(id:string){setBusy(true);try{const {error}=await supabase.rpc("report_payment",{p_booking_id:id});if(error)throw error;await loadData();flash("Payment report submitted. Please wait for manual verification.")}catch(e){fail(e)}finally{setBusy(false)}}
 async function verify(){setBusy(true);try{const d=await api("verify-ticket",session!.access_token,{booking_id:verifyBooking,code:ticket});flash(d.message||"Ticket verified.");setTicket("");await loadData()}catch(e){fail(e)}finally{setBusy(false)}}
-async function adminAction(id:string,action:string){setBusy(true);try{const d=await api(action,session!.access_token,{booking_id:id});if(d.code)flash(`Ticket created. The private code was sent to the administrator email. Code: ${d.code}`);else flash(d.message||"Updated.");await loadData();await loadAdmin()}catch(e){fail(e)}finally{setBusy(false)}}
+
+
+async function adminAction(id:string,action:string){
+  setBusy(true);
+  try{
+    const d=await api(
+      action,
+      session!.access_token,
+      {booking_id:id}
+    );
+
+    if(d.ticket_code){
+      flash(
+        `Private payment ticket created. Send this code to the customer: ${d.ticket_code}`
+      );
+    }else{
+      flash(d.message||"Updated.");
+    }
+
+    await loadAdmin();
+    await loadData();
+  }catch(e){
+    fail(e);
+  }finally{
+    setBusy(false);
+  }
+}
+
 async function loadAdmin(){const data=await api("admin-list",session!.access_token,{});setAdminRows(data.bookings||[])}
 useEffect(()=>{if(isAdmin&&page==="admin")loadAdmin().catch(fail)},[page,isAdmin]);
 const nav=(p:string)=>{setPage(p);setMobile(false);setNotice("");setError("");window.scrollTo(0,0)};
