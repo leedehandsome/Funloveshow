@@ -196,49 +196,57 @@ export default function App(){
       full_name:fullName||session.user.user_metadata.full_name||"",
       currency,
       updated_at:new Date().toISOString()
-     });
 
-    if(profileError){
-     console.error("Profile update failed:",profileError);
-    }
-   }catch(profileError){
-    console.error("Profile update failed:",profileError);
-   }
+async function submitBooking(e:React.FormEvent){
+  e.preventDefault();
 
-   // Refresh the user's bookings after the database insert.
-   try{
-    await loadData();
-   }catch(loadError){
-    console.error("Booking refresh failed:",loadError);
-   }
+  if(!session){
+    setPage("auth");
+    return;
+  }
 
-   setPage("dashboard");
+  if(!consent){
+    fail(new Error("Please confirm the application declaration."));
+    return;
+  }
 
-   // Notification is attempted only after the booking is saved.
-   // A notification failure must never report that the booking failed.
-   try{
-    await api("notify-booking",session.access_token,{
-     booking_id:savedBooking.id
+  setBusy(true);
+  setError("");
+
+  try{
+    const result = await api("create-booking", session.access_token, {
+      request_type: service,
+      duration: service === "consultation" ? "consultation" : duration,
+      full_name: fullName || session.user.user_metadata.full_name || "",
+      country,
+      tiktok_username: tiktok,
+      preferred_date: date || null,
+      message,
+      payment_method: paymentMethod,
+      price_usd: price,
+      currency,
+      display_amount: Number(amount.toFixed(2)),
+      exchange_rate: rates[currency] || 1,
+      consent
     });
 
-    flash(`Your request ${savedBooking.id.slice(0,8).toUpperCase()} has been saved. The administrator notification was sent. Payment is not yet verified.`);
-   }catch(notificationError){
-    console.error("Admin notification failed:",notificationError);
+    setPage("dashboard");
 
-    flash(`Your request ${savedBooking.id.slice(0,8).toUpperCase()} has been saved successfully. Please contact the host by email or Smartsupp if you need assistance. Payment is not yet verified.`);
-   }
+    flash(
+      `Your request ${result.reference} has been emailed successfully. The host will review it manually. Payment is not yet verified.`
+    );
+
+    setConsent(false);
+    setMessage("");
+    setDate("");
+    setTiktok("");
 
   }catch(e){
-   if(savedBooking){
-    setPage("dashboard");
-    flash(`Your booking ${savedBooking.id.slice(0,8).toUpperCase()} was saved. Please contact the host if you need assistance.`);
-   }else{
     fail(e);
-   }
   }finally{
-   setBusy(false);
+    setBusy(false);
   }
- }
+}
 
  async function reportPayment(id:string){
   setBusy(true);
