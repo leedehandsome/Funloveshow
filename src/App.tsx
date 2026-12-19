@@ -36,153 +36,6 @@ export default function App(){
  async function auth(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{if(authMode==="signup"){const {error}=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;flash("Account created. Check your email to verify your address before signing in.");setAuthMode("login")}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;setPage("dashboard")}}catch(e){fail(e)}finally{setBusy(false)}}
 
 
-async function submitBooking(e: React.FormEvent) {
-  e.preventDefault();
-
-  if (!session) {
-    setPage("auth");
-    return;
-  }
-
-  if (!consent) {
-    return fail(
-      new Error("Please confirm the application declaration.")
-    );
-  }
-
-  if (!customerEmail.trim()) {
-    return fail(
-      new Error("Please enter your email address.")
-    );
-  }
-
-  setBusy(true);
-  setError("");
-
-  try {
-    // First, save the booking in Supabase.
-    const bookingResult = await api(
-      "create-booking",
-      session.access_token,
-      {
-        request_type: service,
-        duration:
-          service === "consultation"
-            ? "consultation"
-            : duration,
-        payment_method: paymentMethod,
-        consent: true,
-        full_name:
-          fullName ||
-          session.user.user_metadata.full_name ||
-          "",
-        country,
-        tiktok_username: tiktok,
-        preferred_date: date || "",
-        message,
-        currency: "USD",
-        exchange_rate: 1,
-        display_amount: undefined
-      }
-    );
-
-    const bookingCode =
-      bookingResult.booking_code ||
-      bookingResult.booking?.booking_code;
-
-    if (!bookingCode) {
-      throw new Error(
-        "Booking was saved, but the booking code was not returned."
-      );
-    }
-
-    const booking = bookingResult.booking;
-
-    // Next, send the booking details by email.
-    try {
-      const result = await emailjs.send(
-        "service_uipkkoi",
-        "template_ucdzebp",
-        {
-          full_name:
-            fullName ||
-            session.user.user_metadata.full_name ||
-            "",
-          customer_email: customerEmail.trim(),
-          country,
-          tiktok_username: tiktok,
-          request_type: service,
-          duration:
-            service === "consultation"
-              ? "consultation"
-              : duration,
-          preferred_date: date || "",
-          payment_method: paymentMethod,
-          message,
-          consent: "Confirmed",
-          booking_code: bookingCode,
-          selected_amount: money(
-            Number(booking?.display_amount || booking?.price_usd || 0),
-            booking?.currency || "USD"
-          )
-        },
-        "gmR2WCIcV7ImtwHKB"
-      );
-
-      if (result.status !== 200) {
-        throw new Error("Email submission failed.");
-      }
-    } catch (emailError: any) {
-      console.error("EmailJS error:", emailError);
-
-      flash(
-        "Your booking was saved. Booking code: " +
-        bookingCode +
-        ". However, the notification email could not be sent."
-      );
-
-      return;
-    }
-
-async function submitBooking(e: React.FormEvent) {
-  e.preventDefault();
-
-  if (!session) {
-    setPage("auth");
-    return;
-  }
-
-  if (!consent) {
-    return fail(new Error("Please confirm the application declaration."));
-  }
-
-  if (!customerEmail.trim()) {
-    return fail(new Error("Please enter your email address."));
-  }
-
-  setBusy(true);
-  setError("");
-
-  try {
-    const bookingResult = await api(
-      "create-booking",
-      session.access_token,
-      {
-        request_type: service,
-        duration: service === "consultation" ? "consultation" : duration,
-        payment_method: paymentMethod,
-        consent: true,
-        full_name: fullName || session.user.user_metadata.full_name || "",
-        country,
-        tiktok_username: tiktok,
-        preferred_date: date || "",
-        message,
-        currency,
-        exchange_rate: rates[currency] || 1,
-        display_amount: amount
-      }
-    );
-
 
 async function submitBooking(e: React.FormEvent) {
   e.preventDefault();
@@ -236,64 +89,44 @@ async function submitBooking(e: React.FormEvent) {
 
     try {
       const result = await emailjs.send(
-        "service_uipkkoi",
-        "template_ucdzebp",
-        {
-          full_name: fullName || session.user.user_metadata.full_name || "",
-          customer_email: customerEmail.trim(),
-          country,
-          tiktok_username: tiktok,
-          request_type: service,
-          duration: service === "consultation" ? "consultation" : duration,
-          preferred_date: date || "",
-          payment_method: paymentMethod,
-          message,
-          consent: "Confirmed",
-          booking_code: bookingCode,
-          selected_amount: money(
-            Number(booking.display_amount ?? amount),
-            booking.currency || currency
-          )
-        },
-        "gmR2WCIcV7ImtwHKB"
-      );
+async function submitBooking(e: React.FormEvent) {
+  e.preventDefault();
 
-      if (result.status !== 200) {
-        throw new Error("Email submission failed.");
-      }
-
-    } catch (emailError) {
-      console.error("EmailJS error:", emailError);
-
-      flash(
-        "Booking saved. Reference: " + bookingCode +
-        ". However, notification email failed."
-      );
-      return;
-    }
-
-    flash(
-      "Your application has been submitted successfully. Booking code: " +
-      bookingCode
-    );
-
-    setConsent(false);
-    setMessage("");
-    setDate("");
-    setTiktok("");
-    setCustomerEmail("");
-    setPage("home");
-
-  } catch (e: any) {
-    console.error("Booking error:", e);
-    fail(new Error(
-      e?.message || "Booking could not be submitted. Please try again."
-    ));
-  } finally {
-    setBusy(false);
+  if (!session) {
+    setPage("auth");
+    return;
   }
-}
-    
+
+  if (!consent) {
+    return fail(new Error("Please confirm the application declaration."));
+  }
+
+  if (!customerEmail.trim()) {
+    return fail(new Error("Please enter your email address."));
+  }
+
+  setBusy(true);
+  setError("");
+
+  try {
+    const bookingResult = await api(
+      "create-booking",
+      session.access_token,
+      {
+        request_type: service,
+        duration: service === "consultation" ? "consultation" : duration,
+        payment_method: paymentMethod,
+        consent: true,
+        full_name: fullName || session.user.user_metadata.full_name || "",
+        country,
+        tiktok_username: tiktok,
+        preferred_date: date || "",
+        message,
+        currency,
+        exchange_rate: rates[currency] || 1,
+        display_amount: amount
+      }
+    );
 
  
 async function reportPayment(id:string){setBusy(true);try{const {error}=await supabase.rpc("report_payment",{p_booking_id:id});if(error)throw error;await loadData();flash("Payment report submitted. Please wait for manual verification.")}catch(e){fail(e)}finally{setBusy(false)}}
