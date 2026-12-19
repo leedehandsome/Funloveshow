@@ -30,7 +30,63 @@ export default function App(){
  function flash(s:string){setNotice(s);setError("");setTimeout(()=>setNotice(""),5000)}
  function fail(e:any){setError(e.message||"Something went wrong.");setNotice("")}
  async function auth(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{if(authMode==="signup"){const {error}=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;flash("Account created. Check your email to verify your address before signing in.");setAuthMode("login")}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;setPage("dashboard")}}catch(e){fail(e)}finally{setBusy(false)}}
- async function submitBooking(e:React.FormEvent){e.preventDefault();if(!session)return setPage("auth");if(!consent)return fail(new Error("Please confirm the application declaration."));setBusy(true);try{const {data,error}=await supabase.from("bookings").insert({user_id:session.user.id,request_type:service,duration:service==="consultation"?"consultation":duration,full_name:fullName||session.user.user_metadata.full_name||"",country,tiktok_username:tiktok,preferred_date:date||null,message,payment_method:paymentMethod,price_usd:price,currency,display_amount:Number(amount.toFixed(2)),exchange_rate:rates[currency]||1,status:"submitted",payment_status:"not_paid",consent}).select().single();if(error)throw error;await supabase.from("profiles").upsert({id:session.user.id,full_name:fullName||session.user.user_metadata.full_name||"",currency,updated_at:new Date().toISOString()});await api("notify-booking",session!.access_token,{booking_id:data.id});await loadData();setPage("dashboard");flash(`Your request ${data.id.slice(0,8).toUpperCase()} has been received. Payment is not yet verified.`)}catch(e){fail(e)}finally{setBusy(false)}}
+
+async function submitBooking(e: React.FormEvent) {
+  e.preventDefault();
+
+  if (!session) {
+    setPage("auth");
+    return;
+  }
+
+  if (!consent) {
+    return fail(new Error("Please confirm the application declaration."));
+  }
+
+  setBusy(true);
+  setError("");
+
+  try {
+    const result = await api(
+      "create-booking",
+      session.access_token,
+      {
+        full_name:
+          fullName ||
+          session.user.user_metadata.full_name ||
+          "",
+        country,
+        tiktok_username: tiktok,
+        request_type: service,
+        duration:
+          service === "consultation"
+            ? "consultation"
+            : duration,
+        preferred_date: date || "",
+        message,
+        payment_method: paymentMethod,
+        consent
+      }
+    );
+
+    flash(
+      result.message ||
+      "Your application has been sent successfully."
+    );
+
+    setConsent(false);
+    setMessage("");
+    setDate("");
+    setTiktok("");
+    setPage("home");
+
+  } catch (e) {
+    fail(e);
+  } finally {
+    setBusy(false);
+  }
+}
+  
  async function reportPayment(id:string){setBusy(true);try{const {error}=await supabase.rpc("report_payment",{p_booking_id:id});if(error)throw error;await loadData();flash("Payment report submitted. Please wait for manual verification.")}catch(e){fail(e)}finally{setBusy(false)}}
  async function verify(){setBusy(true);try{const d=await api("verify-ticket",session!.access_token,{booking_id:verifyBooking,code:ticket});flash(d.message||"Ticket verified.");setTicket("");await loadData()}catch(e){fail(e)}finally{setBusy(false)}}
  async function adminAction(id:string,action:string){setBusy(true);try{const d=await api(action,session!.access_token,{booking_id:id});if(d.code)flash(`Ticket created. The private code was sent to the administrator email. Code: ${d.code}`);else flash(d.message||"Updated.");await loadData();await loadAdmin()}catch(e){fail(e)}finally{setBusy(false)}}
