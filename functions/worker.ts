@@ -19,9 +19,13 @@ const json = (data: unknown, status = 200) =>
   });
 
 async function userFor(req: Request, env: Env) {
-  const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  const token = req.headers
+    .get("Authorization")
+    ?.replace(/^Bearer\s+/i, "");
 
-  if (!token) throw new Error("Sign in required.");
+  if (!token) {
+    throw new Error("Sign in required.");
+  }
 
   const r = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
     headers: {
@@ -30,9 +34,14 @@ async function userFor(req: Request, env: Env) {
     }
   });
 
-  if (!r.ok) throw new Error("Your session is invalid. Please sign in again.");
+  if (!r.ok) {
+    throw new Error("Your session is invalid. Please sign in again.");
+  }
 
-  return await r.json() as { id: string; email: string };
+  return await r.json() as {
+    id: string;
+    email: string;
+  };
 }
 
 async function db(
@@ -42,67 +51,123 @@ async function db(
   body?: unknown,
   prefer = ""
 ) {
-  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
-    method,
-    headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: prefer
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-
-  const t = await r.text();
-
-  if (!r.ok) {
-    console.error("Supabase error:", t);
-    throw new Error("Database operation failed. Please check the booking details and try again.");
-  }
-
-  return t ? JSON.parse(t) : null;
-}
-
-async function hash(s: string) {
-  const b = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(s)
+  const r = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/${path}`,
+    {
+      method,
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        "Content-Type": "application/json",
+        ...(prefer ? { Prefer: prefer } : {})
+      },
+      body: body === undefined
+        ? undefined
+        : JSON.stringify(body)
+    }
   );
 
-  return [...new Uint8Array(b)]
+  const responseText = await r.text();
+
+  if (!r.ok) {
+    let detail = responseText;
+
+    try {
+      const parsed = JSON.parse(responseText);
+      detail =
+        parsed.message ||
+        parsed.details ||
+        parsed.hint ||
+        parsed.error ||
+        responseText;
+    } catch {
+      // Keep the original response text.
+    }
+
+    console.error("Supabase database error:", {
+      status: r.status,
+      detail
+    });
+
+    throw new Error(
+      `Database operation failed (${r.status}): ${detail}`
+    );
+  }
+
+  if (!responseText) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(responseText);
+  } catch {
+    return responseText;
+  }
+}
+
+async function hash(value: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value)
+  );
+
+  return [...new Uint8Array(digest)]
     .map(x => x.toString(16).padStart(2, "0"))
     .join("");
 }
 
-function escapeHtml(value: unknown) {
-  return String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[c]!);
-}
-
 const dailyPrices: Record<string, number> = {
   one_day: 100,
-  two_days: 200,
-  three_days: 250,
-  four_days: 350,
-  five_days: 450,
-  six_days: 500
+  three_days: 250
 };
 
 const otherPrices: Record<string, number> = {
   one_week: 500,
-  two_weeks: 1000,
-  one_month: 5000,
-  two_months: 10000
+  one_month: 5000
 };
 
-const usdPrices: Record<string, number> = {
+const consultationPrices: Record<string, number> = {
   consultation: 1000
 };
+
+function makeCode() {
+  return `FLS-${crypto.randomUUID()
+    .replace(/-/g, "")
+    .slice(0, 12)
+    .toUpperCase()}`;
+}
+
+async function findCustomerBooking(
+  env: Env,
+  userId: string,
+  identifier: string
+) {
+  const value = String(identifier || "").trim();
+
+  if (!value) {
+    throw new Error("Please enter your booking reference.");
+  }
+
+  // First try the public booking code.
+  const byCode = await db(
+    env,
+    `bookings?user_id=eq.${encodeURIComponent(userId)}` +
+    `&booking_code=eq.${encodeURIComponent(value)}&select=*`
+  );
+
+  if (byCode?.length) {
+    return byCode[0];
+  }
+
+  // Also accept the database booking ID.
+  const byId = await db(
+    env,
+    `bookings?id=eq.${encodeURIComponent(value)}` +
+    `&user_id=eq.${encodeURIComponent(userId)}&select=*`
+  );
+
+  return byId?.[0] || null;
+}
 
 export default {
   async fetch(req: Request, env: Env) {
@@ -123,68 +188,138 @@ export default {
     }
 
     if (req.method !== "POST") {
-      return json({ error: "Method not allowed" }, 405);
+      return json(
+        { error: "Method not allowed." },
+        405
+      );
     }
 
     try {
       const user = await userFor(req, env);
-      const body = await req.json() as any;
+
+      let body: any;
+
+      try {
+        body = await req.json();
+      } catch {
+        return json(
+          { error: "Invalid request data." },
+          400
+        );
+      }
+
       const admin =
-        user.email?.toLowerCase() === env.ADMIN_EMAIL?.toLowerCase();
+        user.email?.toLowerCase() ===
+        env.ADMIN_EMAIL?.toLowerCase();
 
+      // ==========================================
       // CREATE BOOKING
-      if (url.pathname === "/api/create-booking") {
-        const requestType = String(body.request_type || "");
-        const duration = String(body.duration || "");
-        const paymentMethod = String(body.payment_method || "");
+      // ==========================================
 
-        if (!["consultation", "wife_week"].includes(requestType)) {
+      if (url.pathname === "/api/create-booking") {
+        const requestType = String(
+          body.request_type || ""
+        );
+
+        const duration = String(
+          body.duration || ""
+        );
+
+        const paymentMethod = String(
+          body.payment_method || ""
+        );
+
+        if (
+          !["consultation", "wife_week"].includes(requestType)
+        ) {
           throw new Error("Please select a valid service.");
         }
 
-        if (!["bank_transfer", "dogecoin", "bnb_bep20"].includes(paymentMethod)) {
+        if (
+          ![
+            "bank_transfer",
+            "dogecoin",
+            "bnb_bep20"
+          ].includes(paymentMethod)
+        ) {
           throw new Error("Please select a valid payment method.");
         }
 
         if (body.consent !== true) {
-          throw new Error("Please confirm the application declaration.");
+          throw new Error(
+            "Please confirm the application declaration."
+          );
         }
 
-        const fullName = String(body.full_name || "").trim();
-        const country = String(body.country || "").trim();
-        const tiktok = String(body.tiktok_username || "").trim();
-        const preferredDate = String(body.preferred_date || "").trim();
-        const message = String(body.message || "").trim();
+        const fullName = String(
+          body.full_name || ""
+        ).trim();
+
+        const country = String(
+          body.country || ""
+        ).trim();
+
+        const tiktok = String(
+          body.tiktok_username || ""
+        ).trim();
+
+        const preferredDate = String(
+          body.preferred_date || ""
+        ).trim();
+
+        const message = String(
+          body.message || ""
+        ).trim();
 
         if (!fullName || !country) {
-          throw new Error("Please enter your full name and country.");
+          throw new Error(
+            "Please enter your full name and country."
+          );
         }
 
-        if (requestType === "wife_week" && !tiktok) {
-          throw new Error("Please enter your TikTok username.");
+        if (
+          requestType === "wife_week" &&
+          !tiktok
+        ) {
+          throw new Error(
+            "Please enter your TikTok username."
+          );
         }
 
         let price = 0;
 
         if (requestType === "consultation") {
           if (duration !== "consultation") {
-            throw new Error("Invalid consultation selection.");
+            throw new Error(
+              "Invalid consultation selection."
+            );
           }
 
-          price = usdPrices.consultation;
+          price = consultationPrices.consultation;
+
+        } else if (dailyPrices[duration] !== undefined) {
+          price = dailyPrices[duration];
+
+        } else if (otherPrices[duration] !== undefined) {
+          price = otherPrices[duration];
+
         } else {
-          if (dailyPrices[duration] !== undefined) {
-            price = dailyPrices[duration];
-          } else if (otherPrices[duration] !== undefined) {
-            price = otherPrices[duration];
-          } else {
-            throw new Error("Please select a valid booking duration.");
-          }
+          throw new Error(
+            "Please select a valid booking duration."
+          );
         }
 
-        const currency = String(body.currency || "USD").toUpperCase();
-        const exchangeRate = Number(body.exchange_rate ?? 1);
-        const displayAmount = Number(body.display_amount ?? price);
+        const currency = String(
+          body.currency || "USD"
+        ).toUpperCase();
+
+        const exchangeRate = Number(
+          body.exchange_rate ?? 1
+        );
+
+        const displayAmount = Number(
+          body.display_amount ?? price
+        );
 
         if (
           !/^[A-Z]{3}$/.test(currency) ||
@@ -193,11 +328,12 @@ export default {
           !Number.isFinite(displayAmount) ||
           displayAmount <= 0
         ) {
-          throw new Error("Invalid currency or payment amount.");
+          throw new Error(
+            "Invalid currency or payment amount."
+          );
         }
 
-        const bookingCode =
-          `FLS-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+        const bookingCode = makeCode();
 
         const rows = await db(
           env,
@@ -218,46 +354,64 @@ export default {
             display_amount: displayAmount,
             exchange_rate: exchangeRate,
             consent: true,
+
+            // Booking is not payment confirmation.
             status: "pending",
-            payment_status: "pending",
+            payment_status: "not_paid",
+
             booking_code: bookingCode
           },
           "return=representation"
         );
 
         if (!rows || !rows.length) {
-          throw new Error("Booking could not be saved.");
+          throw new Error(
+            "Booking could not be saved."
+          );
         }
 
         return json({
           success: true,
           booking: rows[0],
-          booking_code: bookingCode,
+          booking_code: rows[0].booking_code || bookingCode,
           message: "Your booking has been saved successfully."
         });
       }
 
-      // EXISTING BOOKING NOTIFICATION
+      // ==========================================
+      // BOOKING NOTIFICATION LOOKUP
+      // ==========================================
+
       if (url.pathname === "/api/notify-booking") {
         const rows = await db(
           env,
-          `bookings?id=eq.${encodeURIComponent(body.booking_id)}&user_id=eq.${user.id}&select=*`
+          `bookings?id=eq.${encodeURIComponent(body.booking_id)}` +
+          `&user_id=eq.${encodeURIComponent(user.id)}&select=*`
         );
 
-        const b = rows?.[0];
+        const booking = rows?.[0];
 
-        if (!b) throw new Error("Booking not found.");
+        if (!booking) {
+          throw new Error("Booking not found.");
+        }
 
         return json({
+          success: true,
           message: "Booking found.",
-          booking: b
+          booking
         });
       }
 
+      // ==========================================
       // ADMIN BOOKING LIST
+      // ==========================================
+
       if (url.pathname === "/api/admin-list") {
         if (!admin) {
-          return json({ error: "Administrator access required." }, 403);
+          return json(
+            { error: "Administrator access required." },
+            403
+          );
         }
 
         const bookings = await db(
@@ -265,13 +419,22 @@ export default {
           "bookings?select=*&order=created_at.desc&limit=200"
         );
 
-        return json({ bookings });
+        return json({
+          success: true,
+          bookings: bookings || []
+        });
       }
 
+      // ==========================================
       // ADMIN ISSUES PRIVATE PAYMENT TICKET
+      // ==========================================
+
       if (url.pathname === "/api/issue-ticket") {
         if (!admin) {
-          return json({ error: "Administrator access required." }, 403);
+          return json(
+            { error: "Administrator access required." },
+            403
+          );
         }
 
         const rows = await db(
@@ -279,28 +442,34 @@ export default {
           `bookings?id=eq.${encodeURIComponent(body.booking_id)}&select=*`
         );
 
-        const b = rows?.[0];
+        const booking = rows?.[0];
 
-        if (!b) throw new Error("Booking not found.");
-
-        if (b.payment_status !== "reported") {
-          throw new Error("Only reported payments can be manually verified.");
+        if (!booking) {
+          throw new Error("Booking not found.");
         }
 
-        const code =
-          `FLS-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+        if (booking.payment_status !== "reported") {
+          throw new Error(
+            "Only reported payments can be manually verified."
+          );
+        }
 
+        // This action is performed by the admin
+        // after manually checking the payment.
+        const code = makeCode();
         const digest = await hash(code);
 
         await db(
           env,
-          "bookings?id=eq." + encodeURIComponent(b.id),
+          `bookings?id=eq.${encodeURIComponent(booking.id)}`,
           "PATCH",
           {
             payment_status: "ticket_issued",
             ticket_code_hash: digest,
             ticket_expires_at:
-              new Date(Date.now() + 7 * 86400000).toISOString(),
+              new Date(
+                Date.now() + 7 * 86400000
+              ).toISOString(),
             status: "awaiting_ticket_verification"
           },
           "return=minimal"
@@ -308,42 +477,62 @@ export default {
 
         return json({
           success: true,
-          booking_id: b.id,
-          booking_code: b.booking_code,
+          booking_id: booking.id,
+          booking_code: booking.booking_code,
           ticket_code: code,
-          message: "Payment ticket generated. Send this private code to the customer."
+          message:
+            "Payment ticket generated. Send this private code to the customer."
         });
       }
 
+      // ==========================================
       // CUSTOMER VERIFIES PRIVATE PAYMENT TICKET
+      // ==========================================
+
       if (url.pathname === "/api/verify-ticket") {
-        const rows = await db(
+        const booking = await findCustomerBooking(
           env,
-          `bookings?id=eq.${encodeURIComponent(body.booking_id)}&user_id=eq.${user.id}&select=*`
+          user.id,
+          String(body.booking_id || "")
         );
 
-        const b = rows?.[0];
+        if (!booking) {
+          throw new Error("Booking not found.");
+        }
 
-        if (!b) throw new Error("Booking not found.");
-
-        if (b.payment_status !== "ticket_issued") {
-          throw new Error("This booking is not awaiting ticket verification.");
+        if (booking.payment_status !== "ticket_issued") {
+          throw new Error(
+            "This booking is not awaiting ticket verification."
+          );
         }
 
         if (
-          !b.ticket_expires_at ||
-          new Date(b.ticket_expires_at).getTime() < Date.now()
+          !booking.ticket_expires_at ||
+          new Date(booking.ticket_expires_at).getTime() < Date.now()
         ) {
-          throw new Error("This ticket has expired. Contact the administrator.");
+          throw new Error(
+            "This ticket has expired. Contact the administrator."
+          );
         }
 
-        if (await hash(String(body.code || "")) !== b.ticket_code_hash) {
+        const suppliedCode = String(
+          body.code || ""
+        ).trim();
+
+        if (!suppliedCode) {
+          throw new Error("Please enter your ticket code.");
+        }
+
+        const suppliedHash = await hash(suppliedCode);
+
+        if (suppliedHash !== booking.ticket_code_hash) {
           throw new Error("Ticket code is incorrect.");
         }
 
         await db(
           env,
-          `bookings?id=eq.${encodeURIComponent(b.id)}&user_id=eq.${user.id}`,
+          `bookings?id=eq.${encodeURIComponent(booking.id)}` +
+          `&user_id=eq.${encodeURIComponent(user.id)}`,
           "PATCH",
           {
             payment_status: "completed",
@@ -357,14 +546,21 @@ export default {
 
         return json({
           success: true,
-          message: "Ticket verified. Your payment is marked completed."
+          message:
+            "Ticket verified. Your payment is marked completed."
         });
       }
 
+      // ==========================================
       // ADMIN SELECTS A PAID PARTICIPANT
+      // ==========================================
+
       if (url.pathname === "/api/select-participant") {
         if (!admin) {
-          return json({ error: "Administrator access required." }, 403);
+          return json(
+            { error: "Administrator access required." },
+            403
+          );
         }
 
         const rows = await db(
@@ -372,19 +568,21 @@ export default {
           `bookings?id=eq.${encodeURIComponent(body.booking_id)}&select=*`
         );
 
-        const b = rows?.[0];
+        const booking = rows?.[0];
 
         if (
-          !b ||
-          b.request_type !== "wife_week" ||
-          b.payment_status !== "completed"
+          !booking ||
+          booking.request_type !== "wife_week" ||
+          booking.payment_status !== "completed"
         ) {
-          throw new Error("Only a paid Wife of the Week application can be selected.");
+          throw new Error(
+            "Only a paid Wife of the Week application can be selected."
+          );
         }
 
         await db(
           env,
-          "bookings?id=eq." + encodeURIComponent(b.id),
+          `bookings?id=eq.${encodeURIComponent(booking.id)}`,
           "PATCH",
           {
             status: "selected",
@@ -399,18 +597,31 @@ export default {
         });
       }
 
-      return json({ error: "Unknown API route." }, 404);
+      return json(
+        { error: "Unknown API route." },
+        404
+      );
 
     } catch (e) {
       const message =
-        e instanceof Error ? e.message : "Unexpected server error.";
+        e instanceof Error
+          ? e.message
+          : "Unexpected server error.";
+
+      console.error("Worker request error:", message);
 
       const status =
-        message.includes("Sign in") || message.includes("session")
+        message.includes("Sign in") ||
+        message.toLowerCase().includes("session")
           ? 401
-          : 400;
+          : message.startsWith("Database operation failed")
+            ? 500
+            : 400;
 
-      return json({ error: message }, status);
+      return json(
+        { success: false, error: message },
+        status
+      );
     }
   }
 };
