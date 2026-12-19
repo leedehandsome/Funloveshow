@@ -144,6 +144,134 @@ async function submitBooking(e: React.FormEvent) {
       return;
     }
 
+async function submitBooking(e: React.FormEvent) {
+  e.preventDefault();
+
+  if (!session) {
+    setPage("auth");
+    return;
+  }
+
+  if (!consent) {
+    return fail(new Error("Please confirm the application declaration."));
+  }
+
+  if (!customerEmail.trim()) {
+    return fail(new Error("Please enter your email address."));
+  }
+
+  setBusy(true);
+  setError("");
+
+  try {
+    const bookingResult = await api(
+      "create-booking",
+      session.access_token,
+      {
+        request_type: service,
+        duration: service === "consultation" ? "consultation" : duration,
+        payment_method: paymentMethod,
+        consent: true,
+        full_name: fullName || session.user.user_metadata.full_name || "",
+        country,
+        tiktok_username: tiktok,
+        preferred_date: date || "",
+        message,
+        currency,
+        exchange_rate: rates[currency] || 1,
+        display_amount: amount
+      }
+    );
+
+
+async function submitBooking(e: React.FormEvent) {
+  e.preventDefault();
+
+  if (!session) {
+    setPage("auth");
+    return;
+  }
+
+  if (!consent) {
+    return fail(new Error("Please confirm the application declaration."));
+  }
+
+  if (!customerEmail.trim()) {
+    return fail(new Error("Please enter your email address."));
+  }
+
+  setBusy(true);
+  setError("");
+
+  try {
+    const bookingResult = await api(
+      "create-booking",
+      session.access_token,
+      {
+        request_type: service,
+        duration: service === "consultation" ? "consultation" : duration,
+        payment_method: paymentMethod,
+        consent: true,
+        full_name: fullName || session.user.user_metadata.full_name || "",
+        country,
+        tiktok_username: tiktok,
+        preferred_date: date || "",
+        message,
+        currency,
+        exchange_rate: rates[currency] || 1,
+        display_amount: amount
+      }
+    );
+
+    const bookingCode =
+      bookingResult.booking_code ||
+      bookingResult.booking?.booking_code ||
+      bookingResult.reference;
+
+    if (!bookingCode) {
+      throw new Error("Booking reference was not returned by the server.");
+    }
+
+    const booking = bookingResult.booking || {};
+
+    try {
+      const result = await emailjs.send(
+        "service_uipkkoi",
+        "template_ucdzebp",
+        {
+          full_name: fullName || session.user.user_metadata.full_name || "",
+          customer_email: customerEmail.trim(),
+          country,
+          tiktok_username: tiktok,
+          request_type: service,
+          duration: service === "consultation" ? "consultation" : duration,
+          preferred_date: date || "",
+          payment_method: paymentMethod,
+          message,
+          consent: "Confirmed",
+          booking_code: bookingCode,
+          selected_amount: money(
+            Number(booking.display_amount ?? amount),
+            booking.currency || currency
+          )
+        },
+        "gmR2WCIcV7ImtwHKB"
+      );
+
+      if (result.status !== 200) {
+        throw new Error("Email submission failed.");
+      }
+
+    } catch (emailError) {
+      console.error("EmailJS error:", emailError);
+
+      flash(
+        "Booking saved. Reference: " + bookingCode +
+        ". However, notification email failed."
+      );
+      return;
+    }
+
     flash(
       "Your application has been submitted successfully. Booking code: " +
       bookingCode
@@ -158,17 +286,14 @@ async function submitBooking(e: React.FormEvent) {
 
   } catch (e: any) {
     console.error("Booking error:", e);
-
-    fail(
-      new Error(
-        e?.message ||
-        "Booking could not be submitted. Please try again."
-      )
-    );
+    fail(new Error(
+      e?.message || "Booking could not be submitted. Please try again."
+    ));
   } finally {
     setBusy(false);
   }
 }
+    
 
  
 async function reportPayment(id:string){setBusy(true);try{const {error}=await supabase.rpc("report_payment",{p_booking_id:id});if(error)throw error;await loadData();flash("Payment report submitted. Please wait for manual verification.")}catch(e){fail(e)}finally{setBusy(false)}}
