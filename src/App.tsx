@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState} from "react";
+import emailjs from "@emailjs/browser";
 import {supabase,api,money,currencyCodes} from "./lib";
 import {Heart, Sparkles, Video, CalendarDays, ShieldCheck, UserRound, LogOut, Menu, X, ArrowRight, CheckCircle2, Clock3, Ticket, Wallet, LayoutDashboard, Star, Globe2} from "lucide-react";
 import type {Session} from "@supabase/supabase-js";
