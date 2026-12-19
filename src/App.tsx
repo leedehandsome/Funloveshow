@@ -16,10 +16,12 @@ type Booking = {
   preferred_date?: string;
   tiktok_username?: string;
 };
+
+
 const usdPrices={consultation:1000,one_day:100,three_days:250,one_week:500,one_month:5000};
 const durationLabel:Record<string,string>={one_day:"1 day",three_days:"3 days",one_week:"7 days",one_month:"1 month"};
 export default function App(){
- const [session,setSession]=useState<Session|null>(null),[page,setPage]=useState("home"),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[mobile,setMobile]=useState(false),[profile,setProfile]=useState<any>(null),[bookings,setBookings]=useState<Booking[]>([]),[currency,setCurrency]=useState("USD"),[rates,setRates]=useState<Record<string,number>>({USD:1}),[authMode,setAuthMode]=useState<"login"|"signup">("signup"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[fullName,setFullName]=useState(""),[service,setService]=useState("consultation"),[duration,setDuration]=useState("one_day"),[country,setCountry]=useState(""),[tiktok,setTiktok]=useState(""),[date,setDate]=useState(""),[message,setMessage]=useState(""),[paymentMethod,setPaymentMethod]=useState("bank_transfer"),[consent,setConsent]=useState(false),[adminRows,setAdminRows]=useState<any[]>([]),[ticket,setTicket]=useState(""),[verifyBooking,setVerifyBooking]=useState("");
+ const [session,setSession]=useState<Session|null>(null),[page,setPage]=useState("home"),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[mobile,setMobile]=useState(false),[profile,setProfile]=useState<any>(null),[bookings,setBookings]=useState<Booking[]>([]),[currency,setCurrency]=useState("USD"),[rates,setRates]=useState<Record<string,number>>({USD:1}),[authMode,setAuthMode]=useState<"login"|"signup">("signup"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[fullName,setFullName]=useState(""),[customerEmail,setCustomerEmail]=useState(""),[service,setService]=useState("consultation"),[duration,setDuration]=useState("one_day"),[country,setCountry]=useState(""),[tiktok,setTiktok]=useState(""),[date,setDate]=useState(""),[message,setMessage]=useState(""),[paymentMethod,setPaymentMethod]=useState("bank_transfer"),[consent,setConsent]=useState(false),[adminRows,setAdminRows]=useState<any[]>([]),[ticket,setTicket]=useState(""),[verifyBooking,setVerifyBooking]=useState("");
  const isAdmin=session?.user.email?.toLowerCase()==="leedehandsome@gmail.com";
  const price=service==="consultation"?usdPrices.consultation:usdPrices[duration as keyof typeof usdPrices];
  const amount=price*(rates[currency]||1);
@@ -31,7 +33,6 @@ export default function App(){
  function flash(s:string){setNotice(s);setError("");setTimeout(()=>setNotice(""),5000)}
  function fail(e:any){setError(e.message||"Something went wrong.");setNotice("")}
  async function auth(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{if(authMode==="signup"){const {error}=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;flash("Account created. Check your email to verify your address before signing in.");setAuthMode("login")}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;setPage("dashboard")}}catch(e){fail(e)}finally{setBusy(false)}}
-
 
 async function submitBooking(e: React.FormEvent) {
   e.preventDefault();
