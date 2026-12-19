@@ -119,7 +119,7 @@ export default function App(){
   finally{setBusy(false)}
  }
 
- async function submitBooking(e:React.FormEvent){
+async function submitBooking(e:React.FormEvent){
   e.preventDefault();
 
   if(!session){
@@ -198,11 +198,11 @@ export default function App(){
     }
    }catch(emailError){
     console.error("EmailJS error:",emailError);
-    flash("Booking saved. Reference: "+bookingCode+". However, notification email failed.");
+    flash("Booking saved, but the notification email could not be sent. Please contact the host.");
     return;
    }
 
-   flash("Your application has been submitted successfully. Booking code: "+bookingCode);
+   flash("Your application has been submitted successfully. Your request is being reviewed.");
 
    setConsent(false);
    setMessage("");
@@ -218,6 +218,11 @@ export default function App(){
    setBusy(false);
   }
  }
+
+
+
+
+  
 
  // CUSTOMER VERIFIES USING THE FLS BOOKING CODE
  async function verify(){
