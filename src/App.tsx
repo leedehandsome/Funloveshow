@@ -3,7 +3,7 @@ import {supabase,api,money,currencyCodes} from "./lib";
 import {Heart, Sparkles, Video, CalendarDays, ShieldCheck, UserRound, LogOut, Menu, X, ArrowRight, CheckCircle2, Clock3, Ticket, Wallet, LayoutDashboard, Star, Globe2} from "lucide-react";
 import type {Session} from "@supabase/supabase-js";
 
-type Booking={id:string;request_type:string;status:string;payment_status:string;created_at:string;price_usd:number;currency:string;display_amount:number;preferred_date?:string;tiktok_username?:string};
+type Booking={id:string;request_type:string;status:string;payment_status:string;created_at:string;price_usd:number;currency:string;display_amount:number;preferred_date?:string;tiktok_username?:string;full_name:string};
 const usdPrices={consultation:1000,one_day:100,three_days:250,one_week:500,one_month:5000};
 const durationLabel:Record<string,string>={one_day:"1 day",three_days:"3 days",one_week:"7 days",one_month:"1 month"};
 export default function App(){
