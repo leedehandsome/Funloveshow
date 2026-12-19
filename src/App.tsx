@@ -32,6 +32,7 @@ export default function App(){
  function fail(e:any){setError(e.message||"Something went wrong.");setNotice("")}
  async function auth(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{if(authMode==="signup"){const {error}=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});if(error)throw error;flash("Account created. Check your email to verify your address before signing in.");setAuthMode("login")}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;setPage("dashboard")}}catch(e){fail(e)}finally{setBusy(false)}}
 
+
 async function submitBooking(e: React.FormEvent) {
   e.preventDefault();
 
@@ -43,6 +44,12 @@ async function submitBooking(e: React.FormEvent) {
   if (!consent) {
     return fail(
       new Error("Please confirm the application declaration.")
+    );
+  }
+
+  if (!customerEmail.trim()) {
+    return fail(
+      new Error("Please enter your email address.")
     );
   }
 
@@ -58,6 +65,7 @@ async function submitBooking(e: React.FormEvent) {
           fullName ||
           session.user.user_metadata.full_name ||
           "",
+        customer_email: customerEmail.trim(),
         country,
         tiktok_username: tiktok,
         request_type: service,
@@ -83,22 +91,24 @@ async function submitBooking(e: React.FormEvent) {
     setMessage("");
     setDate("");
     setTiktok("");
+    setCustomerEmail("");
     setPage("home");
 
   } catch (e: any) {
-  console.error("EmailJS error:", e);
+    console.error("EmailJS error:", e);
 
-  fail(
-    new Error(
-      e?.text ||
-      e?.message ||
-      "Email could not be sent. Please try again."
-    )
-  );
+    fail(
+      new Error(
+        e?.text ||
+        e?.message ||
+        "Email could not be sent. Please try again."
+      )
+    );
   } finally {
     setBusy(false);
   }
 }
+
   
  async function reportPayment(id:string){setBusy(true);try{const {error}=await supabase.rpc("report_payment",{p_booking_id:id});if(error)throw error;await loadData();flash("Payment report submitted. Please wait for manual verification.")}catch(e){fail(e)}finally{setBusy(false)}}
  async function verify(){setBusy(true);try{const d=await api("verify-ticket",session!.access_token,{booking_id:verifyBooking,code:ticket});flash(d.message||"Ticket verified.");setTicket("");await loadData()}catch(e){fail(e)}finally{setBusy(false)}}
