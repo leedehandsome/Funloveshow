@@ -41,16 +41,18 @@ async function submitBooking(e: React.FormEvent) {
   }
 
   if (!consent) {
-    return fail(new Error("Please confirm the application declaration."));
+    return fail(
+      new Error("Please confirm the application declaration.")
+    );
   }
 
   setBusy(true);
   setError("");
 
   try {
-    const result = await api(
-      "create-booking",
-      session.access_token,
+    const result = await emailjs.send(
+      "service_uipkkoi",
+      "template_iD_ucdzebp",
       {
         full_name:
           fullName ||
@@ -64,16 +66,18 @@ async function submitBooking(e: React.FormEvent) {
             ? "consultation"
             : duration,
         preferred_date: date || "",
-        message,
         payment_method: paymentMethod,
-        consent
-      }
+        message,
+        consent: "Confirmed"
+      },
+      "gmR2WCIcV7ImtwHKB"
     );
 
-    flash(
-      result.message ||
-      "Your application has been sent successfully."
-    );
+    if (result.status !== 200) {
+      throw new Error("Email submission failed.");
+    }
+
+    flash("Your application has been sent successfully.");
 
     setConsent(false);
     setMessage("");
