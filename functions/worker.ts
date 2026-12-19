@@ -81,7 +81,7 @@ async function db(
         parsed.error ||
         responseText;
     } catch {
-      // Keep the original response text.
+      // Keep original response.
     }
 
     console.error("Supabase database error:", {
@@ -105,17 +105,6 @@ async function db(
   }
 }
 
-async function hash(value: string) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value)
-  );
-
-  return [...new Uint8Array(digest)]
-    .map(x => x.toString(16).padStart(2, "0"))
-    .join("");
-}
-
 const dailyPrices: Record<string, number> = {
   one_day: 100,
   three_days: 250
@@ -135,38 +124,6 @@ function makeCode() {
     .replace(/-/g, "")
     .slice(0, 12)
     .toUpperCase()}`;
-}
-
-async function findCustomerBooking(
-  env: Env,
-  userId: string,
-  identifier: string
-) {
-  const value = String(identifier || "").trim();
-
-  if (!value) {
-    throw new Error("Please enter your booking reference.");
-  }
-
-  // First try the public booking code.
-  const byCode = await db(
-    env,
-    `bookings?user_id=eq.${encodeURIComponent(userId)}` +
-    `&booking_code=eq.${encodeURIComponent(value)}&select=*`
-  );
-
-  if (byCode?.length) {
-    return byCode[0];
-  }
-
-  // Also accept the database booking ID.
-  const byId = await db(
-    env,
-    `bookings?id=eq.${encodeURIComponent(value)}` +
-    `&user_id=eq.${encodeURIComponent(userId)}&select=*`
-  );
-
-  return byId?.[0] || null;
 }
 
 export default {
@@ -333,6 +290,7 @@ export default {
           );
         }
 
+        // Generate the one and only booking code.
         const bookingCode = makeCode();
 
         const rows = await db(
@@ -355,7 +313,6 @@ export default {
             exchange_rate: exchangeRate,
             consent: true,
 
-            // Booking is not payment confirmation.
             status: "pending",
             payment_status: "not_paid",
 
@@ -426,119 +383,63 @@ export default {
       }
 
       // ==========================================
-      // ADMIN ISSUES PRIVATE PAYMENT TICKET
+      // CUSTOMER VERIFIES FLS BOOKING CODE
       // ==========================================
 
-      if (url.pathname === "/api/issue-ticket") {
-        if (!admin) {
-          return json(
-            { error: "Administrator access required." },
-            403
+      if (url.pathname === "/api/verify-ticket") {
+        const bookingCode = String(
+          body.booking_code || ""
+        ).trim().toUpperCase();
+
+        if (!bookingCode) {
+          throw new Error(
+            "Please enter your FLS booking code."
           );
         }
 
+        if (!/^FLS-[A-F0-9]{12}$/.test(bookingCode)) {
+          throw new Error(
+            "Invalid FLS booking code format."
+          );
+        }
+
+        // Only find a booking belonging to this signed-in user.
         const rows = await db(
           env,
-          `bookings?id=eq.${encodeURIComponent(body.booking_id)}&select=*`
+          "bookings?user_id=eq." +
+          encodeURIComponent(user.id) +
+          "&booking_code=eq." +
+          encodeURIComponent(bookingCode) +
+          "&select=*"
         );
 
         const booking = rows?.[0];
 
         if (!booking) {
-          throw new Error("Booking not found.");
-        }
-
-        if (booking.payment_status !== "reported") {
           throw new Error(
-            "Only reported payments can be manually verified."
+            "Booking code not found. Check the code emailed to you."
           );
         }
 
-        // This action is performed by the admin
-        // after manually checking the payment.
-        const code = makeCode();
-        const digest = await hash(code);
+        if (booking.payment_status === "completed") {
+          return json({
+            success: true,
+            message: "Your booking code has already been verified."
+          });
+        }
 
+        // The FLS code supplied by the host authorises
+        // verification of this customer's booking.
         await db(
           env,
-          `bookings?id=eq.${encodeURIComponent(booking.id)}`,
-          "PATCH",
-          {
-            payment_status: "ticket_issued",
-            ticket_code_hash: digest,
-            ticket_expires_at:
-              new Date(
-                Date.now() + 7 * 86400000
-              ).toISOString(),
-            status: "awaiting_ticket_verification"
-          },
-          "return=minimal"
-        );
-
-        return json({
-          success: true,
-          booking_id: booking.id,
-          booking_code: booking.booking_code,
-          ticket_code: code,
-          message:
-            "Payment ticket generated. Send this private code to the customer."
-        });
-      }
-
-      // ==========================================
-      // CUSTOMER VERIFIES PRIVATE PAYMENT TICKET
-      // ==========================================
-
-      if (url.pathname === "/api/verify-ticket") {
-        const booking = await findCustomerBooking(
-          env,
-          user.id,
-          String(body.booking_id || "")
-        );
-
-        if (!booking) {
-          throw new Error("Booking not found.");
-        }
-
-        if (booking.payment_status !== "ticket_issued") {
-          throw new Error(
-            "This booking is not awaiting ticket verification."
-          );
-        }
-
-        if (
-          !booking.ticket_expires_at ||
-          new Date(booking.ticket_expires_at).getTime() < Date.now()
-        ) {
-          throw new Error(
-            "This ticket has expired. Contact the administrator."
-          );
-        }
-
-        const suppliedCode = String(
-          body.code || ""
-        ).trim();
-
-        if (!suppliedCode) {
-          throw new Error("Please enter your ticket code.");
-        }
-
-        const suppliedHash = await hash(suppliedCode);
-
-        if (suppliedHash !== booking.ticket_code_hash) {
-          throw new Error("Ticket code is incorrect.");
-        }
-
-        await db(
-          env,
-          `bookings?id=eq.${encodeURIComponent(booking.id)}` +
-          `&user_id=eq.${encodeURIComponent(user.id)}`,
+          "bookings?id=eq." +
+          encodeURIComponent(booking.id) +
+          "&user_id=eq." +
+          encodeURIComponent(user.id),
           "PATCH",
           {
             payment_status: "completed",
             status: "paid",
-            ticket_code_hash: null,
-            ticket_expires_at: null,
             payment_verified_at: new Date().toISOString()
           },
           "return=minimal"
@@ -546,8 +447,7 @@ export default {
 
         return json({
           success: true,
-          message:
-            "Ticket verified. Your payment is marked completed."
+          message: "Your FLS booking code has been verified successfully."
         });
       }
 
@@ -576,7 +476,7 @@ export default {
           booking.payment_status !== "completed"
         ) {
           throw new Error(
-            "Only a paid Wife of the Week application can be selected."
+            "Only a verified Wife of the Week application can be selected."
           );
         }
 
