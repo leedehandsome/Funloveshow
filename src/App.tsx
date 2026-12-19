@@ -7,16 +7,17 @@ type Booking = {
   id: string;
   full_name: string;
   request_type: string;
+  duration: string;
   status: string;
   payment_status: string;
   created_at: string;
   price_usd: number;
   currency: string;
   display_amount: number;
+  booking_code?: string;
   preferred_date?: string;
   tiktok_username?: string;
 };
-
 
 const usdPrices={consultation:1000,one_day:100,three_days:250,one_week:500,one_month:5000};
 const durationLabel:Record<string,string>={one_day:"1 day",three_days:"3 days",one_week:"7 days",one_month:"1 month"};
