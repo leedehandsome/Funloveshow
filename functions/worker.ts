@@ -4,8 +4,6 @@ export interface Env {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
-  RESEND_API_KEY: string;
-  RESEND_FROM_EMAIL: string;
   ADMIN_EMAIL: string;
 }
 
@@ -57,7 +55,10 @@ async function db(
 
   const t = await r.text();
 
-  if (!r.ok) throw new Error(t || "Database operation failed.");
+  if (!r.ok) {
+    console.error("Supabase error:", t);
+    throw new Error("Database operation failed. Please check the booking details and try again.");
+  }
 
   return t ? JSON.parse(t) : null;
 }
@@ -83,42 +84,24 @@ function escapeHtml(value: unknown) {
   })[c]!);
 }
 
-async function mail(env: Env, subject: string, html: string) {
-  if (!env.RESEND_API_KEY) {
-    throw new Error("Email service is not configured. Set RESEND_API_KEY.");
-  }
+const dailyPrices: Record<string, number> = {
+  one_day: 100,
+  two_days: 200,
+  three_days: 250,
+  four_days: 350,
+  five_days: 450,
+  six_days: 500
+};
 
-  if (!env.RESEND_FROM_EMAIL) {
-    throw new Error("Set RESEND_FROM_EMAIL to your verified Resend sender address.");
-  }
-
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      from: env.RESEND_FROM_EMAIL,
-      to: [env.ADMIN_EMAIL],
-      subject,
-      html
-    })
-  });
-
-  if (!r.ok) {
-    const detail = await r.text();
-    console.error("Resend error:", detail);
-    throw new Error("Email could not be sent. Check your Resend sender configuration.");
-  }
-}
+const otherPrices: Record<string, number> = {
+  one_week: 500,
+  two_weeks: 1000,
+  one_month: 5000,
+  two_months: 10000
+};
 
 const usdPrices: Record<string, number> = {
-  consultation: 1000,
-  one_day: 100,
-  three_days: 250,
-  one_week: 500,
-  one_month: 5000
+  consultation: 1000
 };
 
 export default {
@@ -146,10 +129,10 @@ export default {
     try {
       const user = await userFor(req, env);
       const body = await req.json() as any;
-      const admin = user.email?.toLowerCase() === env.ADMIN_EMAIL.toLowerCase();
+      const admin =
+        user.email?.toLowerCase() === env.ADMIN_EMAIL?.toLowerCase();
 
-      // NEW: Send bookings directly to the administrator's email.
-      // No booking-table insert or booking-table lookup happens here.
+      // CREATE BOOKING
       if (url.pathname === "/api/create-booking") {
         const requestType = String(body.request_type || "");
         const duration = String(body.duration || "");
@@ -161,15 +144,6 @@ export default {
 
         if (!["bank_transfer", "dogecoin", "bnb_bep20"].includes(paymentMethod)) {
           throw new Error("Please select a valid payment method.");
-        }
-
-        if (requestType === "consultation" && duration !== "consultation") {
-          throw new Error("Invalid consultation selection.");
-        }
-
-        if (requestType === "wife_week" &&
-            !["one_day", "three_days", "one_week", "one_month"].includes(duration)) {
-          throw new Error("Please select a valid Wife of the Week package.");
         }
 
         if (body.consent !== true) {
@@ -190,43 +164,80 @@ export default {
           throw new Error("Please enter your TikTok username.");
         }
 
-        const price = requestType === "consultation"
-          ? usdPrices.consultation
-          : usdPrices[duration];
+        let price = 0;
 
-        const reference = `FLS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+        if (requestType === "consultation") {
+          if (duration !== "consultation") {
+            throw new Error("Invalid consultation selection.");
+          }
 
-        const html = `
-          <h2>New funloveshow booking request</h2>
-          <p><strong>Reference:</strong> ${escapeHtml(reference)}</p>
-          <p><strong>Customer account:</strong> ${escapeHtml(user.email)}</p>
-          <p><strong>Full name:</strong> ${escapeHtml(fullName)}</p>
-          <p><strong>Country:</strong> ${escapeHtml(country)}</p>
-          <p><strong>Service:</strong> ${escapeHtml(requestType)}</p>
-          <p><strong>Package:</strong> ${escapeHtml(duration)}</p>
-          <p><strong>Price:</strong> $${price} USD</p>
-          <p><strong>Payment method:</strong> ${escapeHtml(paymentMethod)}</p>
-          <p><strong>TikTok username:</strong> ${escapeHtml(tiktok || "Not provided")}</p>
-          <p><strong>Preferred date:</strong> ${escapeHtml(preferredDate || "Not provided")}</p>
-          <p><strong>Additional details:</strong> ${escapeHtml(message || "None")}</p>
-          <hr>
-          <p>Manual payment verification is required. This request does not confirm payment or selection.</p>
-        `;
+          price = usdPrices.consultation;
+        } else {
+          if (dailyPrices[duration] !== undefined) {
+            price = dailyPrices[duration];
+          } else if (otherPrices[duration] !== undefined) {
+            price = otherPrices[duration];
+          } else {
+            throw new Error("Please select a valid booking duration.");
+          }
+        }
 
-        await mail(
+        const currency = String(body.currency || "USD").toUpperCase();
+        const exchangeRate = Number(body.exchange_rate ?? 1);
+        const displayAmount = Number(body.display_amount ?? price);
+
+        if (
+          !/^[A-Z]{3}$/.test(currency) ||
+          !Number.isFinite(exchangeRate) ||
+          exchangeRate <= 0 ||
+          !Number.isFinite(displayAmount) ||
+          displayAmount <= 0
+        ) {
+          throw new Error("Invalid currency or payment amount.");
+        }
+
+        const bookingCode =
+          `FLS-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+
+        const rows = await db(
           env,
-          `New funloveshow booking — ${reference}`,
-          html
+          "bookings",
+          "POST",
+          {
+            user_id: user.id,
+            request_type: requestType,
+            duration,
+            full_name: fullName,
+            country,
+            tiktok_username: tiktok,
+            preferred_date: preferredDate || null,
+            message,
+            payment_method: paymentMethod,
+            price_usd: price,
+            currency,
+            display_amount: displayAmount,
+            exchange_rate: exchangeRate,
+            consent: true,
+            status: "pending",
+            payment_status: "pending",
+            booking_code: bookingCode
+          },
+          "return=representation"
         );
+
+        if (!rows || !rows.length) {
+          throw new Error("Booking could not be saved.");
+        }
 
         return json({
           success: true,
-          reference,
-          message: "Your booking request has been emailed successfully. The host will review it manually."
+          booking: rows[0],
+          booking_code: bookingCode,
+          message: "Your booking has been saved successfully."
         });
       }
 
-      // Existing notification endpoint retained for compatibility.
+      // EXISTING BOOKING NOTIFICATION
       if (url.pathname === "/api/notify-booking") {
         const rows = await db(
           env,
@@ -237,23 +248,17 @@ export default {
 
         if (!b) throw new Error("Booking not found.");
 
-        await mail(
-          env,
-          `New funloveshow request — ${b.id}`,
-          `<h2>New request received</h2>
-          <p>Reference: ${escapeHtml(b.id)}</p>
-          <p>Name: ${escapeHtml(b.full_name)}</p>
-          <p>Country: ${escapeHtml(b.country)}</p>
-          <p>Service: ${escapeHtml(b.request_type)}</p>
-          <p>Price: ${escapeHtml(b.price_usd)} USD</p>
-          <p>Payment method: ${escapeHtml(b.payment_method)}</p>`
-        );
-
-        return json({ message: "Administrator notified." });
+        return json({
+          message: "Booking found.",
+          booking: b
+        });
       }
 
+      // ADMIN BOOKING LIST
       if (url.pathname === "/api/admin-list") {
-        if (!admin) return json({ error: "Administrator access required." }, 403);
+        if (!admin) {
+          return json({ error: "Administrator access required." }, 403);
+        }
 
         const bookings = await db(
           env,
@@ -263,8 +268,11 @@ export default {
         return json({ bookings });
       }
 
+      // ADMIN ISSUES PRIVATE PAYMENT TICKET
       if (url.pathname === "/api/issue-ticket") {
-        if (!admin) return json({ error: "Administrator access required." }, 403);
+        if (!admin) {
+          return json({ error: "Administrator access required." }, 403);
+        }
 
         const rows = await db(
           env,
@@ -274,11 +282,14 @@ export default {
         const b = rows?.[0];
 
         if (!b) throw new Error("Booking not found.");
+
         if (b.payment_status !== "reported") {
           throw new Error("Only reported payments can be manually verified.");
         }
 
-        const code = `FLS-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+        const code =
+          `FLS-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+
         const digest = await hash(code);
 
         await db(
@@ -288,27 +299,23 @@ export default {
           {
             payment_status: "ticket_issued",
             ticket_code_hash: digest,
-            ticket_expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+            ticket_expires_at:
+              new Date(Date.now() + 7 * 86400000).toISOString(),
             status: "awaiting_ticket_verification"
           },
           "return=minimal"
         );
 
-        await mail(
-          env,
-          `Private payment ticket — ${b.id}`,
-          `<h2>funloveshow payment ticket</h2>
-          <p>Booking: ${escapeHtml(b.id)}</p>
-          <p>Applicant: ${escapeHtml(b.full_name)}</p>
-          <p>Amount: ${escapeHtml(b.price_usd)} USD</p>
-          <p><strong>Private ticket code: ${code}</strong></p>`
-        );
-
         return json({
-          message: "Ticket generated and sent to the administrator email."
+          success: true,
+          booking_id: b.id,
+          booking_code: b.booking_code,
+          ticket_code: code,
+          message: "Payment ticket generated. Send this private code to the customer."
         });
       }
 
+      // CUSTOMER VERIFIES PRIVATE PAYMENT TICKET
       if (url.pathname === "/api/verify-ticket") {
         const rows = await db(
           env,
@@ -318,12 +325,15 @@ export default {
         const b = rows?.[0];
 
         if (!b) throw new Error("Booking not found.");
+
         if (b.payment_status !== "ticket_issued") {
           throw new Error("This booking is not awaiting ticket verification.");
         }
 
-        if (!b.ticket_expires_at ||
-            new Date(b.ticket_expires_at).getTime() < Date.now()) {
+        if (
+          !b.ticket_expires_at ||
+          new Date(b.ticket_expires_at).getTime() < Date.now()
+        ) {
           throw new Error("This ticket has expired. Contact the administrator.");
         }
 
@@ -345,11 +355,17 @@ export default {
           "return=minimal"
         );
 
-        return json({ message: "Ticket verified. Your payment is marked completed." });
+        return json({
+          success: true,
+          message: "Ticket verified. Your payment is marked completed."
+        });
       }
 
+      // ADMIN SELECTS A PAID PARTICIPANT
       if (url.pathname === "/api/select-participant") {
-        if (!admin) return json({ error: "Administrator access required." }, 403);
+        if (!admin) {
+          return json({ error: "Administrator access required." }, 403);
+        }
 
         const rows = await db(
           env,
@@ -358,7 +374,11 @@ export default {
 
         const b = rows?.[0];
 
-        if (!b || b.request_type !== "wife_week" || b.payment_status !== "completed") {
+        if (
+          !b ||
+          b.request_type !== "wife_week" ||
+          b.payment_status !== "completed"
+        ) {
           throw new Error("Only a paid Wife of the Week application can be selected.");
         }
 
@@ -373,14 +393,23 @@ export default {
           "return=minimal"
         );
 
-        return json({ message: "Participant marked as selected." });
+        return json({
+          success: true,
+          message: "Participant marked as selected."
+        });
       }
 
       return json({ error: "Unknown API route." }, 404);
 
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Unexpected server error.";
-      const status = message.includes("Sign in") || message.includes("session") ? 401 : 400;
+      const message =
+        e instanceof Error ? e.message : "Unexpected server error.";
+
+      const status =
+        message.includes("Sign in") || message.includes("session")
+          ? 401
+          : 400;
+
       return json({ error: message }, status);
     }
   }
