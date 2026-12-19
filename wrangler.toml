@@ -1,4 +1,5 @@
-name = "funloveshow"
+
+name = "funloveshowl"
 main = "functions/worker.ts"
 compatibility_date = "2026-12-19"
 
@@ -8,8 +9,6 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 
 [vars]
-SUPABASE_URL = "https://YOUR-PROJECT.supabase.co"
-SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY"
+SUPABASE_URL = "https://otgtlssudfurlztxknos.supabase.co"
+SUPABASE_ANON_KEY = "sb_publishable_j-chcbIYSmmNMPoFNgcNdA_RMW5k_xE"
 ADMIN_EMAIL = "leedehandsome@gmail.com"
-# Set secrets separately with: npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
-# npx wrangler secret put RESEND_API_KEY
