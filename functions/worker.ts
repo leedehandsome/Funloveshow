@@ -4,6 +4,8 @@ export interface Env {
   SUPABASE_ANON_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
   ADMIN_EMAIL: string;
+  RESEND_API_KEY: string;
+  RESEND_FROM_EMAIL: string;
 }
 
 const EMAILJS_SERVICE_ID = "service_uipkkoi";
