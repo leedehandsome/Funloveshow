@@ -50,6 +50,7 @@ const usdPrices={
  one_day:100,
  three_days:250,
  one_week:500,
+ two_weeks:2000,
  one_month:5000
 };
 
@@ -490,7 +491,12 @@ export default function App(){
      console.error("Booking refresh error:",refreshError);
     }
 
-    flash("Booking saved, but the notification email could not be sent. Please try again later.");
+
+
+
+
+
+        flash("Booking saved, but the notification email could not be sent. Please try again later.");
     return;
    }
 
@@ -902,10 +908,11 @@ export default function App(){
        value={duration}
        onChange={e=>setDuration(e.target.value)}
       >
-       <option value="one_day">One day</option>
-       <option value="three_days">Three days</option>
-       <option value="one_week">One week</option>
-       <option value="one_month">One month</option>
+       <option value="one_day">One day — $100</option>
+       <option value="three_days">Three days — $250</option>
+       <option value="one_week">One week — $500</option>
+       <option value="two_weeks">Two weeks — $2,000</option>
+       <option value="one_month">One month — $5,000</option>
       </select>
      </label>
     }
@@ -922,7 +929,7 @@ export default function App(){
      </select>
     </label>
 
-    
+
 
 
         <label>
@@ -1001,7 +1008,7 @@ export default function App(){
  // MAIN WEBSITE DISPLAY
  // ==========================================
 
- 
+
 
  return <div className="app">
 
@@ -1010,7 +1017,7 @@ export default function App(){
   <header className="topbar">
    <a className="brand" onClick={()=>nav("home")}>
     <span className="brand-mark"><Heart fill="currentColor"/></span>
-    <span>funlove<span className="brand-accent">show</span><small>CONNECTIONS IN THE SPOTLIGHT</small></span>
+    <span>funlove<span className="brand-accent">show</span><small>HOME OF THE FUN, SPOTLIGHT &amp; MODELING</small></span>
    </a>
 
    <div className="language-control">
@@ -1068,20 +1075,34 @@ export default function App(){
     <div className="hero-bg"/>
     <div className="hero-content">
      <div className="eyebrow"><Sparkles size={15}/> REAL CONVERSATIONS. MEANINGFUL DISCUSSIONS.</div>
-     <h1>Where real stories<br/><em>take the spotlight.</em></h1>
+     <h1>Home of the Fun,<br/><em>Spotlight &amp; Modeling.</em></h1>
      <p>
-      FunLoveShow brings people together through written discussions
-      about love, marriage, companionship and family life. The weekly
-      campaign takes place on the host's personal TikTok account.
+      FunLoveShow brings fun and laughter while giving people a spotlight
+      to share positive perspectives and practical approaches to marriage,
+      relationships, commitment, family responsibilities and sustaining
+      partnerships. Written discussions take place on the host's personal
+      TikTok account.
      </p>
 
      <div className="hero-actions">
       <button className="primary" onClick={()=>nav("about")}>
        Discover the experience <ArrowRight size={17}/>
       </button>
-      <button className="secondary" onClick={()=>nav("library")}>
+
+
+
+
+
+
+
+
+
+            <button className="secondary" onClick={()=>nav("library")}>
        Explore past discussions
       </button>
+      <a className="secondary" href={HOST_TIKTOK} target="_blank" rel="noreferrer">
+       Follow the Host <ExternalLink size={16}/>
+      </a>
      </div>
 
      <div className="hero-foot">
@@ -1177,10 +1198,17 @@ export default function App(){
     </h1>
 
     <p className="lead">
-     FunLoveShow is an entertainment, educational and
-     relationship-development community built around conversations
-     about marriage, companionship, family life and the future of
-     people living together.
+     FunLoveShow is the home of fun, spotlight and modeling. It brings
+     people together through written discussions about marriage,
+     relationships, companionship, family life and the responsibilities
+     that help partnerships grow and last.
+    </p>
+
+    <p>
+     Fun brings people together, the spotlight gives participants room
+     to share their perspectives, and modeling means showcasing positive
+     examples and practical approaches to commitment, communication,
+     responsibility and family life.
     </p>
 
     <p>
@@ -1505,7 +1533,14 @@ export default function App(){
       {authMode==="signup"?"Already have an account? Sign in":"New here? Create an account"}
      </button>
 
-     <button type="button" className="text-button muted" onClick={async()=>{
+
+
+
+
+
+
+
+          <button type="button" className="text-button muted" onClick={async()=>{
       if(!email)return fail(new Error("Enter your email address first."));
 
       const {error}=await supabase.auth.resetPasswordForEmail(
@@ -1533,17 +1568,19 @@ export default function App(){
       <p>{session?.user.email}</p>
      </div>
 
-     <button className="primary" onClick={()=>{
-      setShowBookingForm(!showBookingForm);
-      window.setTimeout(()=>{
-       document.getElementById("dashboard-booking-form")?.scrollIntoView({
-        behavior:"smooth",
-        block:"start"
-       });
-      },100);
-     }}>
-      {showBookingForm?"Close application":"New request"} <ArrowRight/>
-     </button>
+     <div className="dashboard-actions" style={{display:"flex",gap:"12px",flexWrap:"wrap"}}>
+      <button className="primary" onClick={()=>{
+       setShowBookingForm(!showBookingForm);
+       window.setTimeout(()=>{
+        document.getElementById("dashboard-booking-form")?.scrollIntoView({behavior:"smooth",block:"start"});
+       },100);
+      }}>
+       {showBookingForm?"Close application":"Create New Request"} <ArrowRight/>
+      </button>
+      <button className="secondary" onClick={()=>nav("library")}>
+       <BookOpen size={16}/> Show Library
+      </button>
+     </div>
     </div>
 
     <div className="stats">
@@ -1991,7 +2028,7 @@ export default function App(){
     <span className="brand-mark"><Heart fill="currentColor"/></span>
     <span>
      funlove<span className="brand-accent">show</span>
-     <small>CONNECTIONS IN THE SPOTLIGHT</small>
+     <small>HOME OF THE FUN, SPOTLIGHT &amp; MODELING</small>
     </span>
    </div>
 
@@ -2005,13 +2042,13 @@ export default function App(){
     <a onClick={()=>nav("about")}>The experience</a>
     <a onClick={()=>nav("library")}>Show Library</a>
     <a href={HOST_TIKTOK} target="_blank" rel="noreferrer">
-     TikTok <ExternalLink size={14}/>
+     Follow the Host <ExternalLink size={14}/>
     </a>
    </div>
 
    <div className="footer-bottom">
     <span>© {new Date().getFullYear()} funloveshow</span>
-    <span>Respect · Transparency · Entertainment</span>
+    <span>Fun · Spotlight · Modeling · Respect · Responsibility</span>
    </div>
   </footer>
  </div>
