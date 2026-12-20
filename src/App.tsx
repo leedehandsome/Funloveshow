@@ -768,7 +768,12 @@ export default function App(){
   }
  }
 
- async function toggleEpisodePublished(episode:Episode){
+
+
+
+
+
+  async function toggleEpisodePublished(episode:Episode){
   if(!isAdmin)return;
 
   setBusy(true);
@@ -785,21 +790,220 @@ export default function App(){
    if(error)throw error;
 
    await loadEpisodes(true);
-   flash(episode.published?"Episode unpublished.":"Episode publ
+
+   flash(
+    episode.published
+     ?"Episode unpublished."
+     :"Episode published successfully."
+   );
+
+  }catch(e){
+   fail(e);
+  }finally{
+   setBusy(false);
+  }
+ }
+
+ // ==========================================
+ // PAGE NAVIGATION
+ // ==========================================
+
+ function nav(nextPage:string){
+  setPage(nextPage);
+  setMobile(false);
+
+  if(nextPage!=="episode"){
+   setSelectedEpisode(null);
+  }
+
+  window.scrollTo({top:0,behavior:"smooth"});
+ }
+
+ // ==========================================
+ // DASHBOARD COUNTS
+ // ==========================================
+
+ const verifiedCount=
+  bookings.filter(b=>b.payment_status==="completed").length;
+
+ const awaitingCount=
+  bookings.filter(b=>b.payment_status!=="completed").length;
+
+ const selectedHistory=
+  bookings.filter(b=>b.status==="selected");
+
+ // ==========================================
+ // CUSTOMER BOOKING FORM
+ // ==========================================
+
+ const bookingForm=(
+  <form
+   className="booking-form panel"
+   onSubmit={submitBooking}
+  >
+   <div className="form-grid">
+
+    <label>
+     Full name
+     <input
+      required
+      value={fullName}
+      onChange={e=>setFullName(e.target.value)}
+      placeholder="Enter your full name"
+     />
+    </label>
+
+    <label>
+     Email address
+     <input
+      required
+      type="email"
+      value={customerEmail}
+      onChange={e=>setCustomerEmail(e.target.value)}
+      placeholder="Enter your email address"
+     />
+    </label>
+
+    <label>
+     Country
+     <input
+      required
+      value={country}
+      onChange={e=>setCountry(e.target.value)}
+      placeholder="Your country"
+     />
+    </label>
+
+    <label>
+     TikTok username
+     <input
+      value={tiktok}
+      onChange={e=>setTiktok(e.target.value)}
+      placeholder="@yourusername"
+     />
+    </label>
+
+    <label>
+     Participation type
+     <select
+      value={service}
+      onChange={e=>setService(e.target.value)}
+     >
+      <option value="consultation">Consultation</option>
+      <option value="wife_week">Wife of the Week</option>
+      <option value="husband_week">Husband of the Week</option>
+     </select>
+    </label>
+
+    {service!=="consultation"&&
+     <label>
+      Participation duration
+      <select
+       value={duration}
+       onChange={e=>setDuration(e.target.value)}
+      >
+       <option value="one_day">One day</option>
+       <option value="three_days">Three days</option>
+       <option value="one_week">One week</option>
+       <option value="one_month">One month</option>
+      </select>
+     </label>
+    }
+
+    <label>
+     Display currency
+     <select
+      value={currency}
+      onChange={e=>setCurrency(e.target.value)}
+     >
+      {currencyCodes.map((code:any)=>
+       <option key={code} value={code}>{code}</option>
+      )}
+     </select>
+    </label>
+
+    
 
 
+        <label>
+     Payment method
+     <select
+      value={paymentMethod}
+      onChange={e=>setPaymentMethod(e.target.value)}
+     >
+      <option value="bank_transfer">Bank transfer</option>
+      <option value="dogecoin">Dogecoin (DOGE)</option>
+      <option value="bnb_bep20">BNB Smart Chain (BEP-20)</option>
+     </select>
+    </label>
 
+    <label>
+     Preferred date
+     <input
+      type="date"
+      value={date}
+      onChange={e=>setDate(e.target.value)}
+     />
+    </label>
 
+    <label className="span-two">
+     Additional details
+     <textarea
+      rows={4}
+      value={message}
+      onChange={e=>setMessage(e.target.value)}
+      placeholder="Tell us anything we should know…"
+     />
+    </label>
 
+   </div>
 
+   <div className="price-summary">
+    <div>
+     <span>Price in USD</span>
+     <strong>{money(price,"USD")}</strong>
+    </div>
 
+    <div>
+     <span>Estimated display amount</span>
+     <strong>{money(amount,currency)}</strong>
+    </div>
+   </div>
 
+   <small>
+    Indicative conversion only. USD is the accounting price.
+    Payment instructions and accepted settlement currency
+    will be confirmed privately.
+   </small>
 
+   <label className="check">
+    <input
+     type="checkbox"
+     checked={consent}
+     onChange={e=>setConsent(e.target.checked)}
+    />
+    I confirm that my information is accurate and understand
+    that submission does not mean selection or payment confirmation.
+   </label>
 
+   <button
+    className="primary full"
+    disabled={busy}
+   >
+    {busy?"Submitting…":"Send request"}
+    <ArrowRight/>
+   </button>
 
+  </form>
+ );
 
+ // ==========================================
+ // MAIN WEBSITE DISPLAY
+ // ==========================================
 
-          return <div className="app">
+ 
+
+ return <div className="app">
 
   <div id="google_translate_element" style={{display:"none"}}/>
 
