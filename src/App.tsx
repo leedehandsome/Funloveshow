@@ -1,7 +1,8 @@
+
 import {useEffect,useMemo,useState} from "react";
 import emailjs from "@emailjs/browser";
 import {supabase,api,money,currencyCodes} from "./lib";
-import {Heart,Sparkles,Video,CalendarDays,ShieldCheck,UserRound,LogOut,Menu,X,ArrowRight,CheckCircle2,Clock3,Ticket,Wallet,LayoutDashboard,Star,Globe2} from "lucide-react";
+import {Heart,Sparkles,Video,CalendarDays,LogOut,Menu,X,ArrowRight,Ticket,Star,Globe2} from "lucide-react";
 import type {Session} from "@supabase/supabase-js";
 
 declare global {
@@ -82,10 +83,7 @@ function getInitialLanguage(){
   if(saved)return saved;
 
   const browser=(navigator.language||"en").split("-")[0].toLowerCase();
-
-  const match=languageOptions.find(
-   x=>x[0]===browser
-  );
+  const match=languageOptions.find(x=>x[0]===browser);
 
   return match?match[0]:"en";
  }catch{
@@ -120,6 +118,7 @@ export default function App(){
  const [adminRows,setAdminRows]=useState<any[]>([]);
  const [verifyBooking,setVerifyBooking]=useState("");
  const [language,setLanguage]=useState(getInitialLanguage);
+ const [showBookingForm,setShowBookingForm]=useState(false);
 
  const isAdmin=
   session?.user.email?.toLowerCase()==="leedehandsome@gmail.com";
@@ -167,7 +166,6 @@ export default function App(){
 
   try{
    localStorage.setItem("funloveshow_language",next);
-
    const cookieValue=next==="en"?"":`/en/${next}`;
 
    document.cookie=
@@ -192,12 +190,25 @@ export default function App(){
     return;
    }
 
-   if(mounted)setSession(data.session);
+   if(mounted&&data.session){
+    setSession(data.session);
+    setPage("dashboard");
+   }
   });
 
   const {data:{subscription}}=
-   supabase.auth.onAuthStateChange((_event,newSession)=>{
-    if(mounted)setSession(newSession);
+   supabase.auth.onAuthStateChange((event,newSession)=>{
+    if(mounted){
+     setSession(newSession);
+
+     if(event==="SIGNED_IN"&&newSession){
+      setPage("dashboard");
+     }
+
+     if(event==="SIGNED_OUT"){
+      setPage("home");
+     }
+    }
    });
 
   return()=>{
@@ -248,7 +259,6 @@ export default function App(){
      .order("created_at",{ascending:false});
 
     if(error)throw error;
-
     if(active)setBookings(data||[]);
    }catch(e){
     console.error("Unable to load customer bookings:",e);
@@ -307,7 +317,6 @@ export default function App(){
  function flash(s:string){
   setNotice(s);
   setError("");
-
   setTimeout(()=>setNotice(""),5000);
  }
 
@@ -322,7 +331,6 @@ export default function App(){
 
  async function auth(e:React.FormEvent){
   e.preventDefault();
-
   setBusy(true);
   setError("");
 
@@ -345,7 +353,6 @@ export default function App(){
     });
 
     if(error)throw error;
-
     setPage("dashboard");
    }
   }catch(e){
@@ -358,10 +365,8 @@ export default function App(){
  // ==========================================
  // SUBMIT BOOKING
  // ==========================================
- 
 
- 
-async function submitBooking(e:React.FormEvent){
+ async function submitBooking(e:React.FormEvent){
   e.preventDefault();
 
   if(!session){
@@ -447,7 +452,7 @@ async function submitBooking(e:React.FormEvent){
      console.error("Booking refresh error:",refreshError);
     }
 
-    flash("Your booking has been saved, but the notification email failed. Please contact support.");
+    flash("Booking saved, but the notification email could not be sent. Please try again later.");
     return;
    }
 
@@ -457,14 +462,15 @@ async function submitBooking(e:React.FormEvent){
     console.error("Booking refresh error:",refreshError);
    }
 
-   flash("Your application has been submitted successfully. Please wait for your booking confirmation and verification code by email.");
+   flash("Your application has been submitted successfully. Please check your email for further updates.");
 
    setConsent(false);
    setMessage("");
    setDate("");
    setTiktok("");
    setCustomerEmail("");
-   setPage("home");
+   setShowBookingForm(false);
+   setPage("dashboard");
 
   }catch(e:any){
    console.error("Booking error:",e);
@@ -475,12 +481,8 @@ async function submitBooking(e:React.FormEvent){
   }finally{
    setBusy(false);
   }
-}
+ }
 
-
-
-
- 
  // ==========================================
  // CUSTOMER BOOKING CODE VERIFICATION
  // EXISTING WORKER PROCESS UNCHANGED
@@ -502,20 +504,13 @@ async function submitBooking(e:React.FormEvent){
    const d=await api(
     "verify-ticket",
     session.access_token,
-    {
-     booking_code:verifyBooking.trim()
-    }
+    {booking_code:verifyBooking.trim()}
    );
 
-   // Refresh customer records after verification.
-   // This updates the dashboard counts.
    await loadData();
-
    setVerifyBooking("");
 
-   flash(
-    d.message||"Booking code verified successfully."
-   );
+   flash(d.message||"Booking code verified successfully.");
 
   }catch(e:any){
    fail(e);
@@ -541,7 +536,6 @@ async function submitBooking(e:React.FormEvent){
    );
 
    flash(d.message||"Updated.");
-
    await loadAdmin();
    await loadData();
 
@@ -592,21 +586,131 @@ async function submitBooking(e:React.FormEvent){
  );
 
  const verifiedCount=useMemo(
-  ()=>bookings.filter(
-   b=>b.payment_status==="completed"
-  ).length,
+  ()=>bookings.filter(b=>b.payment_status==="completed").length,
   [bookings]
  );
 
  const awaitingCount=useMemo(
-  ()=>bookings.filter(
-   b=>b.payment_status!=="completed"
-  ).length,
+  ()=>bookings.filter(b=>b.payment_status!=="completed").length,
   [bookings]
+ );
+
+ // ==========================================
+ // APPLICATION FORM
+ // Reused inside the customer dashboard
+ // ==========================================
+
+ const bookingForm=(
+  <form className="panel booking-form" onSubmit={submitBooking}>
+   <div className="service-switch">
+    <button type="button" className={service==="consultation"?"active":""} onClick={()=>setService("consultation")}>
+     <CalendarDays/> Consultation
+    </button>
+
+    <button type="button" className={service==="wife_week"?"active":""} onClick={()=>setService("wife_week")}>
+     <Heart/> Wife of the Week
+    </button>
+   </div>
+
+   <div className="form-grid">
+    <label>
+     Full name
+     <input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder={profile?.full_name||"Your name"}/>
+    </label>
+
+    <label>
+     Customer email
+     <input type="email" required value={customerEmail} onChange={e=>setCustomerEmail(e.target.value)} placeholder="you@example.com"/>
+    </label>
+
+    <label>
+     Country
+     <input required value={country} onChange={e=>setCountry(e.target.value)} placeholder="Enter your country"/>
+    </label>
+
+    {service==="wife_week"&&<>
+     <label>
+      Package
+      <select value={duration} onChange={e=>setDuration(e.target.value)}>
+       <option value="one_day">1 day — $100</option>
+       <option value="three_days">3 days — $250</option>
+       <option value="one_week">7 days — $500</option>
+       <option value="one_month">1 month — $5,000</option>
+      </select>
+     </label>
+
+     <label>
+      TikTok username
+      <input required value={tiktok} onChange={e=>setTiktok(e.target.value)} placeholder="@yourusername"/>
+     </label>
+    </>}
+
+    <label>
+     Preferred currency
+     <select value={currency} onChange={e=>{
+      setCurrency(e.target.value);
+
+      supabase.from("profiles").upsert({
+       id:session!.user.id,
+       currency:e.target.value
+      }).then(({error})=>{
+       if(error)console.error("Currency preference error:",error);
+      });
+     }}>
+      {currencyCodes.map(c=><option key={c} value={c}>{c}</option>)}
+     </select>
+    </label>
+
+    <label>
+     Payment method
+     <select value={paymentMethod} onChange={e=>setPaymentMethod(e.target.value)}>
+      <option value="bank_transfer">Bank transfer</option>
+      <option value="dogecoin">Dogecoin (DOGE)</option>
+      <option value="bnb_bep20">BNB Smart Chain (BEP-20)</option>
+     </select>
+    </label>
+
+    <label>
+     Preferred date
+     <input type="date" value={date} onChange={e=>setDate(e.target.value)}/>
+    </label>
+
+    <label className="span-two">
+     Additional details
+     <textarea rows={4} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Tell us anything we should know…"/>
+    </label>
+   </div>
+
+   <div className="price-summary">
+    <div>
+     <span>Price in USD</span>
+     <strong>{money(price,"USD")}</strong>
+    </div>
+
+    <div>
+     <span>Estimated display amount</span>
+     <strong>{money(amount,currency)}</strong>
+    </div>
+
+    <small>Indicative conversion only. USD is the accounting price. Payment instructions and accepted settlement currency will be confirmed privately.</small>
+   </div>
+
+   <label className="check">
+    <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
+    I confirm that my information is accurate and understand that submission does not mean selection or payment confirmation.
+   </label>
+
+   <button className="primary full" disabled={busy}>
+    {busy?"Submitting…":"Send request"} <ArrowRight/>
+   </button>
+  </form>
  );
 
  return <div className="app">
 
+
+
+  
  <div id="google_translate_element" style={{display:"none"}}/>
 
  <header className="topbar">
@@ -635,11 +739,9 @@ async function submitBooking(e:React.FormEvent){
   <nav className={mobile?"nav open":"nav"}>
    <a onClick={()=>nav("home")}>Home</a>
    <a onClick={()=>nav("about")}>The experience</a>
-   <a onClick={()=>nav("booking")}>Apply / Book</a>
 
    {session?<>
     <a onClick={()=>nav("dashboard")}>My dashboard</a>
-
     {isAdmin&&<a onClick={()=>nav("admin")}>Admin</a>}
 
     <button className="nav-cta" onClick={async()=>{
@@ -664,8 +766,7 @@ async function submitBooking(e:React.FormEvent){
   </div>
  }
 
-
-    {page==="home"&&<>
+ {page==="home"&&<>
   <section className="hero">
    <div className="hero-bg"/>
    <div className="hero-content">
@@ -677,7 +778,7 @@ async function submitBooking(e:React.FormEvent){
      <button className="primary" onClick={()=>nav("about")}>
       Discover the experience <ArrowRight size={17}/>
      </button>
-     <button className="secondary" onClick={()=>nav(session?"booking":"auth")}>
+     <button className="secondary" onClick={()=>nav(session?"dashboard":"auth")}>
       Join the show
      </button>
     </div>
@@ -731,7 +832,7 @@ async function submitBooking(e:React.FormEvent){
     <div className="section-kicker">READY WHEN YOU ARE</div>
     <h2>Your next chapter<br/>could start here.</h2>
    </div>
-   <button className="primary" onClick={()=>nav(session?"booking":"auth")}>
+   <button className="primary" onClick={()=>nav(session?"dashboard":"auth")}>
     Create your account <ArrowRight/>
    </button>
   </section>
@@ -739,20 +840,52 @@ async function submitBooking(e:React.FormEvent){
 
  {page==="about"&&
   <section className="section page">
-   <div className="section-kicker">THE FUNLOVESHOW EXPERIENCE</div>
-   <h1 className="page-title">Stories unfold.<br/><em>Connections come alive.</em></h1>
-   <p className="lead">funloveshow is an entertainment and participation platform. Applications and consultations happen here; selected show moments are hosted on TikTok by the account owner.</p>
+   <div className="section-kicker">THE FUNLOVESHOW VISION</div>
+   <h1 className="page-title">Understanding love.<br/><em>Building better partnerships.</em></h1>
+
+   <p className="lead">
+    FunLoveShow is an entertainment, educational and relationship-development community built around conversations about marriage, companionship, family life and the future of people living together.
+   </p>
+
+   <p>
+    Ladies take the spotlight and have the opportunity to demonstrate their understanding of love, marriage, commitment, communication, partnership and family responsibilities. Each week, a featured participant is presented as the Wife of the Week.
+   </p>
+
+   <p>
+    Every featured participant receives a husband-and-wife campaign banner featuring the host and the lady taking part. The banner introduces the campaign, while the actual show is a written exchange of discussions between the host and the featured lady. The discussion is presented for everyone to read, follow and participate in through comments.
+   </p>
 
    <div className="about-panels">
-    <div><h3>01 / Discover</h3><p>Learn about the formats, participation rules and opportunities.</p></div>
-    <div><h3>02 / Apply</h3><p>Create an account and submit a consultation request or Wife of the Week application.</p></div>
-    <div><h3>03 / Verify</h3><p>Follow the booking process. Your booking reference is verified after the host shares it with you.</p></div>
-    <div><h3>04 / Experience</h3><p>Follow announcements and selected show appearances on the host's TikTok account.</p></div>
+    <div>
+     <h3>01 / The spotlight</h3>
+     <p>Meet the Wife of the Week and discover her thoughts, values and understanding of marriage and family life.</p>
+    </div>
+
+    <div>
+     <h3>02 / The discussion</h3>
+     <p>Read the written exchange between the host and the featured participant. Follow the conversation and contribute your own perspective.</p>
+    </div>
+
+    <div>
+     <h3>03 / Real questions</h3>
+     <p>Explore questions about one wife and one husband versus polygamy, having children before marriage, commitment, communication and family responsibility.</p>
+    </div>
+
+    <div>
+     <h3>04 / A learning community</h3>
+     <p>Different experiences and opinions can be shared respectfully. The aim is to encourage understanding, discussion, connection and learning without forcing everyone to reach the same conclusion.</p>
+    </div>
    </div>
 
-   <p className="disclaimer">Wife of the Week is an entertainment role and does not create a legal marriage, partnership or personal relationship.</p>
+   <p>
+    FunLoveShow gives people a place to read, discuss, connect, meet others and learn from different perspectives about building meaningful partnerships and families. It is a written discussion experience, not a live video or live-stream show.
+   </p>
 
-   <button className="primary" onClick={()=>nav(session?"booking":"auth")}>
+   <p className="disclaimer">
+    Wife of the Week is a featured entertainment and discussion role. It does not create a legal marriage, partnership or personal relationship.
+   </p>
+
+   <button className="primary" onClick={()=>nav(session?"dashboard":"auth")}>
     Get started <ArrowRight/>
    </button>
   </section>
@@ -819,126 +952,6 @@ async function submitBooking(e:React.FormEvent){
   </section>
  }
 
- {page==="booking"&&
-  <section className="section page">
-   <div className="section-kicker">MAKE YOUR REQUEST</div>
-   <h1 className="page-title">Choose your <em>experience.</em></h1>
-
-   {!session?
-    <div className="panel">
-     <p>You need an account to submit a request.</p>
-     <button className="primary" onClick={()=>nav("auth")}>
-      Sign in or register <ArrowRight/>
-     </button>
-    </div>
-    :
-    <form className="panel booking-form" onSubmit={submitBooking}>
-     <div className="service-switch">
-      <button type="button" className={service==="consultation"?"active":""} onClick={()=>setService("consultation")}>
-       <CalendarDays/> Consultation
-      </button>
-
-      <button type="button" className={service==="wife_week"?"active":""} onClick={()=>setService("wife_week")}>
-       <Heart/> Wife of the Week
-      </button>
-     </div>
-
-     <div className="form-grid">
-      <label>
-       Full name
-       <input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder={profile?.full_name||"Your name"}/>
-      </label>
-
-      <label>
-       Customer email
-       <input type="email" required value={customerEmail} onChange={e=>setCustomerEmail(e.target.value)} placeholder="you@example.com"/>
-      </label>
-
-      <label>
-       Country
-       <input required value={country} onChange={e=>setCountry(e.target.value)} placeholder="Enter your country"/>
-      </label>
-
-      {service==="wife_week"&&<>
-       <label>
-        Package
-        <select value={duration} onChange={e=>setDuration(e.target.value)}>
-         <option value="one_day">1 day — $100</option>
-         <option value="three_days">3 days — $250</option>
-         <option value="one_week">7 days — $500</option>
-         <option value="one_month">1 month — $5,000</option>
-        </select>
-       </label>
-
-       <label>
-        TikTok username
-        <input required value={tiktok} onChange={e=>setTiktok(e.target.value)} placeholder="@yourusername"/>
-       </label>
-      </>}
-
-      <label>
-       Preferred currency
-       <select value={currency} onChange={e=>{
-        setCurrency(e.target.value);
-
-        supabase.from("profiles").upsert({
-         id:session.user.id,
-         currency:e.target.value
-        }).then(({error})=>{
-         if(error)console.error("Currency preference error:",error);
-        });
-       }}>
-        {currencyCodes.map(c=><option key={c} value={c}>{c}</option>)}
-       </select>
-      </label>
-
-      <label>
-       Payment method
-       <select value={paymentMethod} onChange={e=>setPaymentMethod(e.target.value)}>
-        <option value="bank_transfer">Bank transfer</option>
-        <option value="dogecoin">Dogecoin (DOGE)</option>
-        <option value="bnb_bep20">BNB Smart Chain (BEP-20)</option>
-       </select>
-      </label>
-
-      <label>
-       Preferred date
-       <input type="date" value={date} onChange={e=>setDate(e.target.value)}/>
-      </label>
-
-      <label className="span-two">
-       Additional details
-       <textarea rows={4} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Tell us anything we should know…"/>
-      </label>
-     </div>
-
-     <div className="price-summary">
-      <div>
-       <span>Price in USD</span>
-       <strong>{money(price,"USD")}</strong>
-      </div>
-
-      <div>
-       <span>Estimated display amount</span>
-       <strong>{money(amount,currency)}</strong>
-      </div>
-
-      <small>Indicative conversion only. USD is the accounting price. Payment instructions and accepted settlement currency will be confirmed privately.</small>
-     </div>
-
-     <label className="check">
-      <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
-      I confirm that my information is accurate and understand that submission does not mean selection or payment confirmation.
-     </label>
-
-     <button className="primary full" disabled={busy}>
-      {busy?"Submitting…":"Send request"} <ArrowRight/>
-     </button>
-    </form>
-   }
-  </section>
- }
-
  {page==="dashboard"&&
   <section className="section page">
    <div className="dashboard-head">
@@ -948,8 +961,16 @@ async function submitBooking(e:React.FormEvent){
      <p>{session?.user.email}</p>
     </div>
 
-    <button className="secondary" onClick={()=>nav("booking")}>
-     New request <ArrowRight/>
+    <button className="primary" onClick={()=>{
+     setShowBookingForm(!showBookingForm);
+     window.setTimeout(()=>{
+      document.getElementById("dashboard-booking-form")?.scrollIntoView({
+       behavior:"smooth",
+       block:"start"
+      });
+     },100);
+    }}>
+     {showBookingForm?"Close application":"New request"} <ArrowRight/>
     </button>
    </div>
 
@@ -969,6 +990,14 @@ async function submitBooking(e:React.FormEvent){
      <b>{awaitingCount}</b>
     </div>
    </div>
+
+   {showBookingForm&&
+    <div id="dashboard-booking-form">
+     <div className="section-kicker">MAKE YOUR REQUEST</div>
+     <h2 className="page-title">Choose your <em>experience.</em></h2>
+     {bookingForm}
+    </div>
+   }
 
    <div className="panel">
     <h2>Your bookings and applications</h2>
