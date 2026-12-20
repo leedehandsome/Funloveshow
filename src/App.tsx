@@ -8,8 +8,6 @@ import {
 } from "lucide-react";
 import type {Session} from "@supabase/supabase-js";
 
-import emailjs from "@emailjs/browser";
-
 declare global {
  interface Window {
   googleTranslateElementInit?:()=>void;
