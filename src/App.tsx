@@ -360,7 +360,8 @@ export default function App(){
  // ==========================================
  
 
- async function submitBooking(e:React.FormEvent){
+ 
+async function submitBooking(e:React.FormEvent){
   e.preventDefault();
 
   if(!session){
@@ -446,7 +447,7 @@ export default function App(){
      console.error("Booking refresh error:",refreshError);
     }
 
-    flash("Booking saved. Reference: "+bookingCode+". However, notification email failed.");
+    flash("Your booking has been saved, but the notification email failed. Please contact support.");
     return;
    }
 
@@ -456,7 +457,7 @@ export default function App(){
     console.error("Booking refresh error:",refreshError);
    }
 
-   flash("Your application has been submitted successfully. Booking code: "+bookingCode);
+   flash("Your application has been submitted successfully. Please wait for your booking confirmation and verification code by email.");
 
    setConsent(false);
    setMessage("");
@@ -474,7 +475,8 @@ export default function App(){
   }finally{
    setBusy(false);
   }
- }
+}
+
 
 
 
