@@ -1,4 +1,3 @@
-
 export interface Env {
   ASSETS: Fetcher;
   SUPABASE_URL: string;
@@ -6,6 +5,10 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY: string;
   ADMIN_EMAIL: string;
 }
+
+const EMAILJS_SERVICE_ID = "service_uipkkoi";
+const EMAILJS_TEMPLATE_ID = "template_ucdzebp";
+const EMAILJS_PUBLIC_KEY = "gmR2WCIcV7ImtwHKB";
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -60,6 +63,7 @@ async function db(
 
   if (!r.ok) {
     let detail = responseText;
+
     try {
       const parsed = JSON.parse(responseText);
       detail = parsed.message || parsed.details ||
@@ -92,6 +96,38 @@ function makeCode() {
     .replace(/-/g, "")
     .slice(0, 12)
     .toUpperCase()}`;
+}
+
+async function emailAdminBooking(
+  env: Env,
+  details: Record<string, string>
+) {
+  const response = await fetch(
+    "https://api.emailjs.com/api/v1.0/email/send",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        service_id: EMAILJS_SERVICE_ID,
+        template_id: EMAILJS_TEMPLATE_ID,
+        user_id: EMAILJS_PUBLIC_KEY,
+        template_params: {
+          ...details,
+          to_email: env.ADMIN_EMAIL
+        }
+      })
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error("Admin booking email failed:", response.status, errorText);
+    return false;
+  }
+
+  return true;
 }
 
 export default {
@@ -129,7 +165,16 @@ export default {
       const admin =
         user.email?.toLowerCase() === env.ADMIN_EMAIL?.toLowerCase();
 
-      // CREATE APPLICATION: NO CODE IS ISSUED HERE.
+      // PART 2 CONTINUES HERE.
+
+
+
+
+
+
+
+
+            // CREATE APPLICATION AND STORE BOOKING CODE.
       if (url.pathname === "/api/create-booking") {
         const requestType = String(body.request_type || "");
         const duration = String(body.duration || "");
@@ -150,9 +195,14 @@ export default {
         const fullName = String(body.full_name || "").trim();
         const country = String(body.country || "").trim();
         const tiktok = String(body.tiktok_username || "").trim();
+        const customerEmail = String(body.customer_email || "").trim();
 
         if (!fullName || !country) {
           throw new Error("Please enter your full name and country.");
+        }
+
+        if (!customerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+          throw new Error("Please enter a valid email address.");
         }
 
         if (requestType === "consultation") {
@@ -181,6 +231,9 @@ export default {
           throw new Error("Invalid currency or payment amount.");
         }
 
+        const bookingCode = makeCode();
+        const issuedAt = new Date().toISOString();
+
         const rows = await db(
           env,
           "bookings",
@@ -202,8 +255,8 @@ export default {
             consent: true,
             status: "submitted",
             payment_status: "not_paid",
-            booking_code: null,
-            booking_code_issued_at: null,
+            booking_code: bookingCode,
+            booking_code_issued_at: issuedAt,
             payment_reported_at: null
           },
           "return=representation"
@@ -213,13 +266,37 @@ export default {
           throw new Error("Application could not be saved.");
         }
 
+        const booking = rows[0];
+
+        const emailSent = await emailAdminBooking(env, {
+          full_name: fullName,
+          customer_email: customerEmail,
+          country,
+          tiktok_username: tiktok,
+          request_type: requestType,
+          duration,
+          preferred_date: String(body.preferred_date || ""),
+          payment_method: paymentMethod,
+          message: String(body.message || "").trim(),
+          consent: "Confirmed",
+          booking_code: bookingCode,
+          selected_amount: `${displayAmount} ${currency}`
+        });
+
         return json({
           success: true,
-          booking: rows[0],
-          message: "Your application has been submitted. No booking code has been issued."
+          booking: {
+            ...booking,
+            booking_code: null
+          },
+          email_sent: emailSent,
+          message: emailSent
+            ? "Your application has been submitted successfully."
+            : "Your application has been saved, but the administrator email notification could not be sent."
         });
       }
 
+      // PART 3 CONTINUES HERE.
 
 
 
@@ -228,52 +305,14 @@ export default {
 
 
 
-      
-      // CUSTOMER REPORTS THAT PAYMENT HAS BEEN SENT.
-      // This records a report only. It does NOT confirm receipt.
+
+            // CUSTOMER PAYMENT REPORT ROUTE.
+      // Retained for compatibility, but it is not required
+      // in the new booking process.
       if (url.pathname === "/api/report-payment") {
-        const bookingId = String(body.booking_id || "");
-
-        if (!bookingId) {
-          throw new Error("Booking reference is required.");
-        }
-
-        const rows = await db(
-          env,
-          `bookings?id=eq.${encodeURIComponent(bookingId)}` +
-          `&user_id=eq.${encodeURIComponent(user.id)}&select=*`
-        );
-
-        const booking = rows?.[0];
-
-        if (!booking) {
-          throw new Error("Application not found.");
-        }
-
-        if (
-          booking.payment_status !== "not_paid" ||
-          booking.status !== "submitted"
-        ) {
-          throw new Error("Payment cannot be reported in the current application status.");
-        }
-
-        await db(
-          env,
-          `bookings?id=eq.${encodeURIComponent(bookingId)}` +
-          `&user_id=eq.${encodeURIComponent(user.id)}`,
-          "PATCH",
-          {
-            payment_status: "reported",
-            status: "payment_reported",
-            payment_reported_at: new Date().toISOString()
-          },
-          "return=minimal"
-        );
-
         return json({
-          success: true,
-          message: "Payment report received. Your payment is not yet verified. The administrator will check receipt."
-        });
+          error: "Please wait for the administrator to verify your payment."
+        }, 400);
       }
 
       // ADMIN: LIST ALL APPLICATIONS.
@@ -287,11 +326,15 @@ export default {
           "bookings?select=*&order=created_at.desc&limit=200"
         );
 
-        return json({ success: true, bookings: bookings || [] });
+        return json({
+          success: true,
+          bookings: bookings || []
+        });
       }
 
-      // ADMIN: MANUALLY CONFIRM RECEIPT AND ISSUE THE CODE.
-      // This endpoint must only be used after checking the actual payment.
+      // ADMIN: MANUALLY CONFIRM PAYMENT.
+      // The booking code was generated and stored at application time.
+      // This action only confirms payment after the admin checks receipt.
       if (url.pathname === "/api/admin-confirm-payment") {
         if (!admin) {
           return json({ error: "Administrator access required." }, 403);
@@ -314,48 +357,40 @@ export default {
           throw new Error("Application not found.");
         }
 
-        if (booking.payment_status === "completed" && booking.booking_code) {
+        if (!booking.booking_code) {
+          throw new Error("This application has no booking code. Check the application record.");
+        }
+
+        if (booking.payment_status === "completed") {
           return json({
             success: true,
-            booking_code: booking.booking_code,
-            message: "Payment was already confirmed and the booking code was already issued."
+            message: "Payment has already been confirmed."
           });
         }
 
-        if (booking.payment_status !== "reported") {
-          throw new Error("The customer must report payment before you confirm it.");
-        }
-
-        const bookingCode = makeCode();
-
         const updated = await db(
           env,
-          `bookings?id=eq.${encodeURIComponent(bookingId)}` +
-          "&payment_status=eq.reported&booking_code=is.null",
+          `bookings?id=eq.${encodeURIComponent(bookingId)}`,
           "PATCH",
           {
             payment_status: "completed",
             status: "paid",
-            payment_verified_at: new Date().toISOString(),
-            booking_code: bookingCode,
-            booking_code_issued_at: new Date().toISOString()
+            payment_verified_at: new Date().toISOString()
           },
           "return=representation"
         );
 
         if (!updated?.length) {
-          throw new Error("Payment confirmation or code issuance did not complete. Refresh the admin list and check the application.");
+          throw new Error("Payment confirmation could not be completed.");
         }
 
         return json({
           success: true,
-          booking_code: bookingCode,
-          message: "Payment manually confirmed. Booking code issued. Send this code to the customer using your approved email process."
+          message: "Payment manually confirmed. You can now send the stored booking code to the customer by email."
         });
       }
 
-      // CUSTOMER VERIFIES AN ALREADY-ISSUED CODE.
-      // Code entry never changes payment status.
+      // CUSTOMER: VERIFY AN ADMINISTRATOR-APPROVED CODE.
       if (url.pathname === "/api/verify-ticket") {
         const bookingCode = String(body.booking_code || "")
           .trim()
@@ -375,7 +410,7 @@ export default {
           encodeURIComponent(user.id) +
           "&booking_code=eq." +
           encodeURIComponent(bookingCode) +
-          "&select=id,payment_status,booking_code"
+          "&select=id,payment_status"
         );
 
         const booking = rows?.[0];
@@ -385,15 +420,16 @@ export default {
         }
 
         if (booking.payment_status !== "completed") {
-          throw new Error("This booking code has not been approved by the administrator.");
+          throw new Error("This booking code has not yet been approved by the administrator.");
         }
 
         return json({
           success: true,
-          message: "Your administrator-issued booking code is valid. Payment was previously confirmed by the administrator."
+          message: "Your booking code is valid. Your payment has been confirmed by the administrator."
         });
       }
 
+      // PART 4 CONTINUES HERE.
 
 
 
@@ -401,8 +437,8 @@ export default {
 
 
 
-      
-      // ADMIN: SELECT A VERIFIED WIFE OR HUSBAND PARTICIPANT.
+
+            // ADMIN: SELECT A VERIFIED WIFE OR HUSBAND PARTICIPANT.
       if (url.pathname === "/api/select-participant") {
         if (!admin) {
           return json({ error: "Administrator access required." }, 403);
@@ -429,7 +465,9 @@ export default {
           !["wife_week", "husband_week"].includes(booking.request_type) ||
           booking.payment_status !== "completed"
         ) {
-          throw new Error("Only a payment-confirmed Wife or Husband of the Week application can be selected.");
+          throw new Error(
+            "Only a payment-confirmed Wife or Husband of the Week application can be selected."
+          );
         }
 
         if (booking.status === "selected") {
@@ -458,7 +496,10 @@ export default {
         });
       }
 
-      return json({ error: "Unknown API route." }, 404);
+      // UNKNOWN API ROUTE.
+      return json({
+        error: "Unknown API route."
+      }, 404);
 
     } catch (e) {
       const message = e instanceof Error
@@ -475,7 +516,14 @@ export default {
             ? 500
             : 400;
 
-      return json({ success: false, error: message }, status);
+      return json({
+        success: false,
+        error: message
+      }, status);
     }
   }
 };
+
+
+
+
