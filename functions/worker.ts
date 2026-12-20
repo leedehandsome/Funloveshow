@@ -1,3 +1,4 @@
+
 export interface Env {
   ASSETS: Fetcher;
   SUPABASE_URL: string;
@@ -100,36 +101,114 @@ function makeCode() {
     .toUpperCase()}`;
 }
 
+function escapeHtml(value: unknown) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]!);
+}
+
+
+
+
+
+
 async function emailAdminBooking(
   env: Env,
   details: Record<string, string>
 ) {
-  const response = await fetch(
-    "https://api.emailjs.com/api/v1.0/email/send",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        service_id: EMAILJS_SERVICE_ID,
-        template_id: EMAILJS_TEMPLATE_ID,
-        user_id: EMAILJS_PUBLIC_KEY,
-        template_params: {
-          ...details,
-          to_email: env.ADMIN_EMAIL
-        }
-      })
-    }
-  );
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("Admin booking email failed:", response.status, errorText);
+  if (!env.RESEND_API_KEY) {
+    console.error("Resend error: RESEND_API_KEY is missing.");
     return false;
   }
 
-  return true;
+  if (!env.RESEND_FROM_EMAIL) {
+    console.error("Resend error: RESEND_FROM_EMAIL is missing.");
+    return false;
+  }
+
+  if (!env.ADMIN_EMAIL) {
+    console.error("Resend error: ADMIN_EMAIL is missing.");
+    return false;
+  }
+
+  const rows = Object.entries(details).map(([key, value]) =>
+    `<tr>
+      <th style="text-align:left;padding:9px;border-bottom:1px solid #ddd;">
+        ${escapeHtml(key.replace(/_/g, " "))}
+      </th>
+      <td style="padding:9px;border-bottom:1px solid #ddd;">
+        ${escapeHtml(value)}
+      </td>
+    </tr>`
+  ).join("");
+
+  try {
+    const response = await fetch(
+      "https://api.resend.com/emails",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.RESEND_API_KEY}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          from: env.RESEND_FROM_EMAIL,
+          to: [env.ADMIN_EMAIL],
+          subject: `New FunLoveShow booking application: ${details.full_name || "Applicant"}`,
+          html: `
+            <div style="font-family:Arial,sans-serif;max-width:680px;margin:auto;">
+              <h2>New FunLoveShow booking application</h2>
+
+              <p>A new booking application has been submitted.</p>
+
+              <p>
+                Please check payment manually outside the website.
+                Payment has not been automatically verified.
+              </p>
+
+              <table style="border-collapse:collapse;width:100%;">
+                ${rows}
+              </table>
+
+              <div style="margin-top:20px;padding:16px;background:#f4f4f4;">
+                <h3>Booking code</h3>
+                <p style="font-size:22px;font-weight:bold;letter-spacing:1px;">
+                  ${escapeHtml(details.booking_code)}
+                </p>
+              </div>
+
+              <p>
+                Keep this code private. Personally send it to the
+                customer only after you have checked and confirmed payment.
+              </p>
+            </div>
+          `
+        })
+      }
+    );
+
+    const responseText = await response.text();
+
+    if (!response.ok) {
+      console.error(
+        "Resend admin booking email failed:",
+        response.status,
+        responseText
+      );
+      return false;
+    }
+
+    console.log("Resend admin booking email accepted:", responseText);
+    return true;
+
+  } catch (error) {
+    console.error("Resend request failed:", error);
+    return false;
+  }
 }
 
 export default {
@@ -167,16 +246,7 @@ export default {
       const admin =
         user.email?.toLowerCase() === env.ADMIN_EMAIL?.toLowerCase();
 
-      // PART 2 CONTINUES HERE.
-
-
-
-
-
-
-
-
-            // CREATE APPLICATION AND STORE BOOKING CODE.
+      // CREATE APPLICATION AND STORE BOOKING CODE.
       if (url.pathname === "/api/create-booking") {
         const requestType = String(body.request_type || "");
         const duration = String(body.duration || "");
@@ -236,6 +306,11 @@ export default {
         const bookingCode = makeCode();
         const issuedAt = new Date().toISOString();
 
+
+
+
+
+        
         const rows = await db(
           env,
           "bookings",
@@ -298,19 +373,8 @@ export default {
         });
       }
 
-      // PART 3 CONTINUES HERE.
-
-
-
-
-
-
-
-
-
-            // CUSTOMER PAYMENT REPORT ROUTE.
-      // Retained for compatibility, but it is not required
-      // in the new booking process.
+      // CUSTOMER PAYMENT REPORT ROUTE.
+      // Payment reporting is not part of the current manual process.
       if (url.pathname === "/api/report-payment") {
         return json({
           error: "Please wait for the administrator to verify your payment."
@@ -335,8 +399,6 @@ export default {
       }
 
       // ADMIN: MANUALLY CONFIRM PAYMENT.
-      // The booking code was generated and stored at application time.
-      // This action only confirms payment after the admin checks receipt.
       if (url.pathname === "/api/admin-confirm-payment") {
         if (!admin) {
           return json({ error: "Administrator access required." }, 403);
@@ -370,6 +432,10 @@ export default {
           });
         }
 
+
+
+
+        
         const updated = await db(
           env,
           `bookings?id=eq.${encodeURIComponent(bookingId)}`,
@@ -431,16 +497,7 @@ export default {
         });
       }
 
-      // PART 4 CONTINUES HERE.
-
-
-
-
-
-
-
-
-            // ADMIN: SELECT A VERIFIED WIFE OR HUSBAND PARTICIPANT.
+      // ADMIN: SELECT A VERIFIED WIFE OR HUSBAND PARTICIPANT.
       if (url.pathname === "/api/select-participant") {
         if (!admin) {
           return json({ error: "Administrator access required." }, 403);
@@ -525,7 +582,3 @@ export default {
     }
   }
 };
-
-
-
-
