@@ -358,6 +358,7 @@ export default function App(){
  // ==========================================
  // SUBMIT BOOKING
  // ==========================================
+ 
 
  async function submitBooking(e:React.FormEvent){
   e.preventDefault();
@@ -475,6 +476,9 @@ export default function App(){
   }
  }
 
+
+
+ 
  // ==========================================
  // CUSTOMER BOOKING CODE VERIFICATION
  // EXISTING WORKER PROCESS UNCHANGED
