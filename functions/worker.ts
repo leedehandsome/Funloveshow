@@ -111,10 +111,6 @@ function escapeHtml(value: unknown) {
 
 
 
-
-
-
-
 async function emailAdminBooking(
   env: Env,
   details: Record<string, string>
@@ -137,12 +133,7 @@ async function emailAdminBooking(
     preferred_date: details.preferred_date || "",
     payment_method: details.payment_method || "",
     message: details.message || "",
-
-
-
-
-
-        consent: details.consent || ""
+    consent: details.consent || ""
   };
 
   try {
@@ -280,9 +271,7 @@ export default {
 
 
 
-
         
-
         const rows = await db(
           env,
           "bookings",
@@ -408,7 +397,7 @@ export default {
 
 
 
-
+        
         const updated = await db(
           env,
           `bookings?id=eq.${encodeURIComponent(bookingId)}`,
@@ -421,10 +410,7 @@ export default {
           "return=representation"
         );
 
-
-
-
-                if (!updated?.length) {
+        if (!updated?.length) {
           throw new Error("Payment confirmation could not be completed.");
         }
 
@@ -434,7 +420,7 @@ export default {
         });
       }
 
-      // CUSTOMER: VERIFY AN ADMINISTRATOR-APPROVED CODE.
+      // CUSTOMER: VERIFY A MATCHING BOOKING CODE.
       if (url.pathname === "/api/verify-ticket") {
         const bookingCode = String(body.booking_code || "")
           .trim()
@@ -454,7 +440,7 @@ export default {
           encodeURIComponent(user.id) +
           "&booking_code=eq." +
           encodeURIComponent(bookingCode) +
-          "&select=id,payment_status"
+          "&select=id,payment_status,status"
         );
 
         const booking = rows?.[0];
@@ -463,13 +449,33 @@ export default {
           throw new Error("Booking code not found. Check the code sent to you by the host.");
         }
 
+        // A matching code belongs to this signed-in customer's booking.
+        // The host has already checked the order and sent the code manually.
+        // No separate admin dashboard approval is required.
         if (booking.payment_status !== "completed") {
-          throw new Error("This booking code has not yet been approved by the administrator.");
+          const updated = await db(
+            env,
+            "bookings?id=eq." +
+            encodeURIComponent(booking.id) +
+            "&user_id=eq." +
+            encodeURIComponent(user.id),
+            "PATCH",
+            {
+              payment_status: "completed",
+              status: "paid",
+              payment_verified_at: new Date().toISOString()
+            },
+            "return=representation"
+          );
+
+          if (!updated?.length) {
+            throw new Error("Booking code verification could not be completed.");
+          }
         }
 
         return json({
           success: true,
-          message: "Your booking code is valid. Your payment has been confirmed by the administrator."
+          message: "Your booking code has been verified successfully. Your booking is confirmed."
         });
       }
 
@@ -558,5 +564,3 @@ export default {
     }
   }
 };
-
-
