@@ -5,8 +5,6 @@ export interface Env {
   SUPABASE_ANON_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
   ADMIN_EMAIL: string;
-  RESEND_API_KEY: string;
-  RESEND_FROM_EMAIL: string;
 }
 
 const EMAILJS_SERVICE_ID = "service_uipkkoi";
@@ -116,77 +114,50 @@ function escapeHtml(value: unknown) {
 
 
 
+
 async function emailAdminBooking(
   env: Env,
   details: Record<string, string>
 ) {
-  if (!env.RESEND_API_KEY) {
-    console.error("Resend error: RESEND_API_KEY is missing.");
-    return false;
-  }
-
-  if (!env.RESEND_FROM_EMAIL) {
-    console.error("Resend error: RESEND_FROM_EMAIL is missing.");
-    return false;
-  }
-
   if (!env.ADMIN_EMAIL) {
-    console.error("Resend error: ADMIN_EMAIL is missing.");
+    console.error("EmailJS error: ADMIN_EMAIL is missing.");
     return false;
   }
 
-  const rows = Object.entries(details).map(([key, value]) =>
-    `<tr>
-      <th style="text-align:left;padding:9px;border-bottom:1px solid #ddd;">
-        ${escapeHtml(key.replace(/_/g, " "))}
-      </th>
-      <td style="padding:9px;border-bottom:1px solid #ddd;">
-        ${escapeHtml(value)}
-      </td>
-    </tr>`
-  ).join("");
+  const templateParams = {
+    to_email: env.ADMIN_EMAIL,
+    booking_code: details.booking_code || "",
+    full_name: details.full_name || "",
+    customer_email: details.customer_email || "",
+    country: details.country || "",
+    tiktok_username: details.tiktok_username || "",
+    request_type: details.request_type || "",
+    duration: details.duration || "",
+    selected_amount: details.selected_amount || "",
+    preferred_date: details.preferred_date || "",
+    payment_method: details.payment_method || "",
+    message: details.message || "",
+
+
+
+
+
+        consent: details.consent || ""
+  };
 
   try {
     const response = await fetch(
-      "https://api.resend.com/emails",
+      "https://api.emailjs.com/api/v1.0/email/send",
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${env.RESEND_API_KEY}`,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          from: env.RESEND_FROM_EMAIL,
-          to: [env.ADMIN_EMAIL],
-          subject: `New FunLoveShow booking application: ${details.full_name || "Applicant"}`,
-          html: `
-            <div style="font-family:Arial,sans-serif;max-width:680px;margin:auto;">
-              <h2>New FunLoveShow booking application</h2>
-
-              <p>A new booking application has been submitted.</p>
-
-              <p>
-                Please check payment manually outside the website.
-                Payment has not been automatically verified.
-              </p>
-
-              <table style="border-collapse:collapse;width:100%;">
-                ${rows}
-              </table>
-
-              <div style="margin-top:20px;padding:16px;background:#f4f4f4;">
-                <h3>Booking code</h3>
-                <p style="font-size:22px;font-weight:bold;letter-spacing:1px;">
-                  ${escapeHtml(details.booking_code)}
-                </p>
-              </div>
-
-              <p>
-                Keep this code private. Personally send it to the
-                customer only after you have checked and confirmed payment.
-              </p>
-            </div>
-          `
+          service_id: EMAILJS_SERVICE_ID,
+          template_id: EMAILJS_TEMPLATE_ID,
+          user_id: EMAILJS_PUBLIC_KEY,
+          template_params: templateParams
         })
       }
     );
@@ -195,18 +166,17 @@ async function emailAdminBooking(
 
     if (!response.ok) {
       console.error(
-        "Resend admin booking email failed:",
+        "EmailJS admin booking email failed:",
         response.status,
         responseText
       );
       return false;
     }
 
-    console.log("Resend admin booking email accepted:", responseText);
+    console.log("EmailJS admin booking email accepted:", responseText);
     return true;
-
   } catch (error) {
-    console.error("Resend request failed:", error);
+    console.error("EmailJS request failed:", error);
     return false;
   }
 }
@@ -310,7 +280,9 @@ export default {
 
 
 
+
         
+
         const rows = await db(
           env,
           "bookings",
@@ -435,7 +407,8 @@ export default {
 
 
 
-        
+
+
         const updated = await db(
           env,
           `bookings?id=eq.${encodeURIComponent(bookingId)}`,
@@ -448,7 +421,10 @@ export default {
           "return=representation"
         );
 
-        if (!updated?.length) {
+
+
+
+                if (!updated?.length) {
           throw new Error("Payment confirmation could not be completed.");
         }
 
@@ -582,3 +558,5 @@ export default {
     }
   }
 };
+
+
