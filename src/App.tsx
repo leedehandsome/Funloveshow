@@ -280,20 +280,17 @@ fetch("https://open.er-api.com/v6/latest/USD")
 if(d.rates)setRates({USD:1,...d.rates});
 })
 .catch(e=>console.error("Exchange rate error:",e));
-
-
-
-
-
-
-
-
-
- },[]);
+},[]);
 function flash(s:string){
 setNotice(s);
 setError("");
-window.setTimeout(()=>setNotice(""),5000);
+
+
+
+
+
+
+ window.setTimeout(()=>setNotice(""),5000);
 }
 function fail(e:any){
 setError(e?.message||"Something went wrong.");
@@ -506,7 +503,7 @@ const {error:uploadError}=await supabase.storage
 .from("show-library")
 .upload(filePath,episodeBanner,{upsert:false});
 if(uploadError)throw uploadError;
-const {data:publicData}=supabase.storage
+const {data:publicData}=await supabase.storage
 .from("show-library")
 .getPublicUrl(filePath);
 bannerUrl=publicData.publicUrl;
@@ -643,18 +640,6 @@ TikTok username
 value={tiktok}
 onChange={e=>setTiktok(e.target.value)}
 placeholder="@yourusername"
-
-
-
-
-
-
-
-
-
-
-
-
  />
 </label>
 <label>
@@ -664,7 +649,14 @@ value={service}
 onChange={e=>setService(e.target.value)}
 >
 <option value="consultation">Consultation</option>
-<option value="wife_week">Wife of the Week</option>
+
+
+
+
+
+
+
+ <option value="wife_week">Wife of the Week</option>
 <option value="husband_week">Husband of the Week</option>
 </select>
 </label>
@@ -958,15 +950,7 @@ discussion freely, including its published campaign details.
 <h3>01 / The spotlight</h3>
 <p>
 Meet the Wife of the Week and discover her thoughts, values
-
-
-
-
-
-
-
-
- and understanding of marriage and family life.
+and understanding of marriage and family life.
 </p>
 </div>
 <div>
@@ -979,7 +963,14 @@ participant on the host's personal TikTok account.
 <div>
 <h3>03 / Real questions</h3>
 <p>
-Explore questions about one wife and one husband versus
+
+
+
+
+
+
+
+ Explore questions about one wife and one husband versus
 polygamy, having children before marriage, commitment,
 communication and family responsibility.
 </p>
@@ -1061,11 +1052,21 @@ when the first discussion has been added.
 {episodes.map(episode=>
 <article className="episode-card" key={episode.id}>
 {episode.banner_url?
+<button
+type="button"
+className="image-thumb-button episode-card-thumb"
+onClick={()=>setLightboxImage({
+src:episode.banner_url!,
+alt:`${episode.title} campaign banner`
+})}
+aria-label={`Enlarge ${episode.title} campaign banner`}
+>
 <img
 className="episode-banner"
 src={episode.banner_url}
 alt={`${episode.title} campaign banner`}
 />
+</button>
 :
 <div className="episode-banner-placeholder">
 <Heart size={42}/>
@@ -1117,11 +1118,21 @@ Back to Show Library <ArrowRight/>
 </button>
 <div className="episode-reader">
 {selectedEpisode.banner_url&&
+<button
+type="button"
+className="image-thumb-button episode-reader-thumb"
+onClick={()=>setLightboxImage({
+src:selectedEpisode.banner_url!,
+alt:`${selectedEpisode.title} campaign banner`
+})}
+aria-label={`Enlarge ${selectedEpisode.title} campaign banner`}
+>
 <img
 className="episode-reader-banner"
 src={selectedEpisode.banner_url}
 alt={`${selectedEpisode.title} campaign banner`}
 />
+</button>
 }
 <div className="section-kicker">
 FUNLOVESHOW PAST DISCUSSION
@@ -1275,7 +1286,15 @@ No requests yet. Your journey starts with your first application.
 :
 <div className="table-wrap">
 <table>
-<thead>
+
+
+
+
+
+
+
+
+ <thead>
 <tr>
 <th>Service</th>
 <th>Submitted</th>
@@ -1286,18 +1305,7 @@ No requests yet. Your journey starts with your first application.
 </thead>
 <tbody>
 {bookings.map(b=><tr key={b.id}>
-
-
-
-
-
-
-
-
-
-
-
- <td>
+<td>
 {b.request_type==="consultation"?"Consultation":
 b.request_type==="husband_week"?"Husband of the Week":
 "Wife of the Week"}
@@ -1677,6 +1685,5 @@ Follow the Host <ExternalLink size={14}/>
 {lightboxImage&&<div role="dialog" aria-modal="true" aria-label="Enlarged discussion photo" onClick={()=>setLightboxImage(null)} style={{position:"fixed",inset:0,zIndex:9999,background:"rgba(0,0,0,.92)",display:"flex",alignItems:"center",justifyContent:"center",padding:"18px"}}><button type="button" aria-label="Close enlarged photo" onClick={()=>setLightboxImage(null)} style={{position:"absolute",top:14,right:18,fontSize:34,color:"#fff",background:"transparent",border:0,cursor:"pointer"}}>×</button><img src={lightboxImage.src} alt={lightboxImage.alt} onClick={e=>e.stopPropagation()} style={{maxWidth:"100%",maxHeight:"88vh",objectFit:"contain",borderRadius:"10px"}}/></div>}
 </div>;
 }
-
 
 
